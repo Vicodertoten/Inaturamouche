@@ -9,6 +9,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
+import { spaNavigationAllowlist } from "./config/spa-routes.mjs";
 
 export default defineConfig({
   // Prevent stale optimized-deps chunk references in dev after dependency graph changes.
@@ -55,7 +56,8 @@ export default defineConfig({
         sourcemap: false,
         disableDevLogs: true,
         cleanupOutdatedCaches: true,
-        // Ne jamais faire tomber /api/ dans la navigation fallback SPA
+        // Même liste de routes que l'hébergement : aucun faux 200 sur les scans.
+        navigateFallbackAllowlist: spaNavigationAllowlist,
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           // 0) Fonts: CacheFirst for performance

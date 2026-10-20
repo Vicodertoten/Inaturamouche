@@ -1,3 +1,31 @@
-/api/*  https://inaturamouche-api.fly.dev/api/:splat  200
-/assets/*  /assets/:splat  200
-/*  /index.html  200
+# Only real application routes may load React. Unknown paths use 404.html.
+/play  /  200
+/play/  /play  301
+/end  /  200
+/end/  /end  301
+/collection  /  200
+/collection/  /collection  301
+/guide  /  200
+/guide/  /guide  301
+/profile  /  200
+/profile/  /profile  301
+/legal  /  200
+/legal/  /legal  301
+/about  /  200
+/about/  /about  301
+/campus/login  /  200
+/campus/login/  /campus/login  301
+/campus/dashboard  /  200
+/campus/dashboard/  /campus/dashboard  301
+/campus/assignment  /  200
+/campus/assignment/  /campus/assignment  301
+
+# Token routes match one segment only; they must not accept arbitrary subpaths.
+/collection/share/:token  /  200
+/collection/share/:token/  /collection/share/:token  301
+/results/share/:token  /  200
+/results/share/:token/  /results/share/:token  301
+/pack/import/:token  /  200
+/pack/import/:token/  /pack/import/:token  301
+/challenge/:token  /  200
+/challenge/:token/  /challenge/:token  301

@@ -12,27 +12,18 @@
   VITE_AI_EXPLANATION_FULL_ENABLED = "false"
 
 ########################################
-# Redirects
+# Redirects (source unique)
 ########################################
 
-# Proxy API -> Fly.io (consommer /api en relatif depuis le front)
+# client/public/_redirects définit les seules routes SPA autorisées.
+# Aucun fallback global : les chemins inconnus renvoient la page 404.html.
+
+# Proxy Netlify uniquement (les réécritures externes ne sont pas supportées par Pages).
 [[redirects]]
   from = "/api/*"
   to   = "https://inaturamouche-api.fly.dev/api/:splat"
   status = 200
-  force  = true
-
-# Exclude assets from SPA fallback
-[[redirects]]
-  from = "/assets/*"
-  to   = "/assets/:splat"
-  status = 200
-
-# SPA fallback pour le routage client
-[[redirects]]
-  from = "/*"
-  to   = "/index.html"
-  status = 200
+  force = true
 
 ########################################
 # Headers — Cache & Sécurité

@@ -74,6 +74,7 @@
 | `scripts/run-beta-smoke.mjs` | `beta:smoke` | Exécute des requêtes synthétiques pour générer du trafic KPI minimal (bootstrapping). Configurable via `BETA_SMOKE_PACK_ID` et `BETA_SMOKE_LOCALE`. |
 | `scripts/check-beta-thresholds.mjs` | `beta:thresholds` | Évalue les KPI sur 72h/1h contre les seuils configurés. Sort GO/NO-GO pour le déploiement production. Historise dans `beta-thresholds-history.json`. |
 | `scripts/smoke-test.sh` | `smoke:test` | Smoke test HTTP basique : vérifie que les endpoints principaux répondent correctement. |
+| `scripts/check-public-paths.mjs` | `node scripts/check-public-paths.mjs [URL]` | Vérifie après déploiement les vrais 403/404 des chemins sensibles et les 200 des routes du jeu. Ne journalise aucun corps de réponse. |
 
 ### IA & Diagnostique
 
@@ -98,7 +99,17 @@
 | Proxy | `/api/*` → `https://inaturamouche-api.fly.dev` |
 
 **Headers** : configurés via `client/public/_headers` (CSP, cache).
-**Redirects** : configurés via `client/public/_redirects` (SPA fallback).
+**Redirects** : source unique dans `client/public/_redirects`. Seules les routes React déclarées sont réécrites vers `/` (qui sert `index.html` sans modifier l'URL du navigateur). Le fallback global `/* → index.html` est interdit : les chemins inconnus (dont `.env`, `.git`, PHP et WordPress) utilisent `client/public/404.html` avec un vrai code 404 et sans charger React ni les métriques. Les variantes avec slash final redirigent vers leur URL canonique sans slash ; réécrire directement ces variantes vers `index.html` peut créer des boucles de normalisation sur Pages.
+
+Le service worker partage cette liste via `client/config/spa-routes.mjs` pour ne pas réintroduire de faux 200 dans les PWA installées. Lors de l'ajout d'une route React, ajouter aussi ses variantes avec et sans slash final dans `_redirects` ; `tests/hosting-routing.test.mjs` vérifie cette cohérence.
+
+### Frontend — Cloudflare Pages
+
+Le domaine public utilise actuellement le projet Cloudflare Pages `inaturamouche` (identifié par le check GitHub de déploiement). Les fichiers `_redirects`, `_headers` et `404.html` sont copiés dans `client/dist` par Vite. La présence de `404.html` désactive le fallback SPA implicite de Pages ; les liens directs du jeu restent servis par les règles explicites de `_redirects`.
+
+Cloudflare Pages ne prend pas en charge les réécritures externes dans `_redirects` : le proxy `/api/*` reste donc dans `netlify.toml` uniquement. Sur Pages, le client appelle directement `VITE_API_URL` (défaut `https://inaturamouche-api.fly.dev`). Aucun jeton d'administration ne doit être placé dans une variable `VITE_*`.
+
+Après un déploiement, exécuter `node scripts/check-public-paths.mjs https://inaturaquizz.com`. La commande doit réussir avant de considérer la correction active en production. Les requêtes de robots restent visibles dans les statistiques réseau, même lorsqu'elles reçoivent un 404 ; les rejeter évite surtout de les faire charger comme des pages du jeu.
 
 ### Backend — Fly.io
 
