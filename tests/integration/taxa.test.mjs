@@ -67,29 +67,15 @@ integrationTest('GET /api/taxa/autocomplete returns 400 BAD_REQUEST when q is mi
   assert.ok(Array.isArray(body.error.issues));
 });
 
-integrationTest('GET /api/taxa/autocomplete returns autocomplete results', async () => {
+integrationTest('GET /api/taxa/autocomplete returns results in a single iNat call with case-insensitive cache', async () => {
+  let inatAutocompleteCalls = 0;
+  let inatTaxonDetailCalls = 0;
+
   globalThis.fetch = async (url, opts) => {
     if (String(url).startsWith(baseUrl)) return originalFetch(url, opts);
-    
-    if (String(url).includes('/taxa/autocomplete')) {
-      return {
-        ok: true,
-        status: 200,
-        headers: new Map([['content-type', 'application/json']]),
-        json: async () => ({
-          results: [
-            {
-              id: 47126,
-              name: 'Mammalia',
-              preferred_common_name: 'Mammals',
-              rank: 'class'
-            }
-          ]
-        })
-      };
-    }
 
-    if (String(url).includes('/taxa/')) {
+    if (String(url).includes('/taxa/autocomplete')) {
+      inatAutocompleteCalls++;
       return {
         ok: true,
         status: 200,
@@ -101,20 +87,35 @@ integrationTest('GET /api/taxa/autocomplete returns autocomplete results', async
               name: 'Mammalia',
               preferred_common_name: 'Mammals',
               rank: 'class',
-              ancestors: []
-            }
-          ]
-        })
+              ancestor_ids: [48460, 1, 2, 355675, 40151, 47126],
+            },
+          ],
+        }),
       };
+    }
+
+    if (String(url).includes('/taxa/')) {
+      inatTaxonDetailCalls++;
+      return { ok: true, status: 500, json: async () => ({}) };
     }
 
     return { ok: true, status: 200, json: async () => ({}) };
   };
 
-  const res = await fetch(`${baseUrl}/api/taxa/autocomplete?q=mammal`);
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.ok(Array.isArray(body));
+  const res1 = await fetch(`${baseUrl}/api/taxa/autocomplete?q=Mammal`);
+  assert.equal(res1.status, 200);
+  const body1 = await res1.json();
+  assert.ok(Array.isArray(body1));
+  assert.equal(body1.length, 1);
+  assert.equal(body1[0].id, 47126);
+  assert.deepEqual(body1[0].ancestor_ids, [48460, 1, 2, 355675, 40151, 47126]);
+  assert.equal(inatTaxonDetailCalls, 0);
+
+  const res2 = await fetch(`${baseUrl}/api/taxa/autocomplete?q=mammal`);
+  assert.equal(res2.status, 200);
+  const body2 = await res2.json();
+  assert.deepEqual(body2, body1);
+  assert.equal(inatAutocompleteCalls, 1);
 });
 
 integrationTest('GET /api/taxa/autocomplete accepts rank parameter', async () => {

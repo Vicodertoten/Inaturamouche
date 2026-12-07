@@ -229,7 +229,7 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
       quality_grade: 'research',
       photos: true,
       rank: 'species',
-      per_page: 80,
+      per_page: config.obsPerPage,
       locale,
       ...geo.p,
     };

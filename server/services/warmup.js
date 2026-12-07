@@ -2,33 +2,65 @@
 // Warmup helpers for reducing cold-start latency
 
 import { buildCacheKey } from '../../lib/quiz-utils.js';
+import { config } from '../config/index.js';
+import { questionCache } from '../cache/questionCache.js';
 import { getObservationPool } from './observationPool.js';
 import { findPackById } from '../packs/index.js';
 import { getWarmupPackIds } from './catalogService.js';
 
 const DEFAULT_LOCALE = 'fr';
-const WARMUP_PER_PAGE = 40;
 const WARMUP_MAX_PAGES = 1;
 const WARMUP_PACK_LIMIT = 2;
 const WARMUP_PACK_STAGGER_MS = 450;
-const WARMUP_PRIORITY_PACK_IDS = ['world_mammals'];
+export const WARMUP_PRIORITY_PACK_IDS = ['europe_birds', 'world_birds', 'world_mammals'];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Build iNaturalist observation query params matching `GET /api/quiz-question`
+ * so warmup entries share the exact same `questionCache` key as live quiz requests.
+ *
+ * @param {object|null} [pack]
+ * @param {{ locale?: string }} [opts]
+ * @returns {object}
+ */
+export function buildWarmupPoolParams(pack = null, { locale = DEFAULT_LOCALE } = {}) {
+  const params = {
+    quality_grade: 'research',
+    photos: true,
+    rank: 'species',
+    per_page: config.obsPerPage,
+    locale,
+  };
+
+  if (pack) {
+    if (pack.type === 'list' && Array.isArray(pack.taxa_ids)) {
+      params.taxon_id = pack.taxa_ids.join(',');
+    } else if (pack.api_params) {
+      Object.assign(params, pack.api_params);
+    }
+  }
+
+  return params;
+}
+
+function isFreshInCache(cacheKey) {
+  const entry = questionCache.getEntry(cacheKey);
+  return Boolean(entry && !entry.isStale);
+}
 
 /**
  * Pre-warm the default observation pool to reduce first-question latency.
  * This is a best-effort background task and must not throw.
  */
 export async function warmDefaultObservationPool({ logger } = {}) {
-  const params = {
-    quality_grade: 'research',
-    photos: true,
-    rank: 'species',
-    per_page: WARMUP_PER_PAGE,
-    locale: DEFAULT_LOCALE,
-  };
-
+  const params = buildWarmupPoolParams(null, { locale: DEFAULT_LOCALE });
   const cacheKey = buildCacheKey(params);
+
+  if (isFreshInCache(cacheKey)) {
+    logger?.debug?.({ cacheKey }, 'Warmup default pool skipped (already fresh in cache)');
+    return;
+  }
 
   try {
     await getObservationPool({
@@ -65,21 +97,13 @@ export async function warmPackPools({ logger } = {}) {
     const pack = findPackById(packId);
     if (!pack) continue;
 
-    const params = {
-      quality_grade: 'research',
-      photos: true,
-      rank: 'species',
-      per_page: WARMUP_PER_PAGE,
-      locale: DEFAULT_LOCALE,
-    };
-
-    if (pack.type === 'list' && Array.isArray(pack.taxa_ids)) {
-      params.taxon_id = pack.taxa_ids.join(',');
-    } else if (pack.api_params) {
-      Object.assign(params, pack.api_params);
-    }
-
+    const params = buildWarmupPoolParams(pack, { locale: DEFAULT_LOCALE });
     const cacheKey = buildCacheKey(params);
+
+    if (isFreshInCache(cacheKey)) {
+      logger?.debug?.({ packId, cacheKey }, `Warmup pack pool (${packId}) skipped (already fresh in cache)`);
+      continue;
+    }
 
     try {
       await getObservationPool({

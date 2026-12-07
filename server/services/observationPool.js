@@ -5,6 +5,7 @@ import { config } from '../config/index.js';
 import { fetchInatJSON } from './iNaturalistClient.js';
 import { questionCache } from '../cache/questionCache.js';
 import { buildConfusionMap } from './confusionMap.js';
+import { persistObservationPool } from './observationPoolStore.js';
 
 const {
   maxObsPages,
@@ -420,6 +421,7 @@ export async function getObservationPool({
       poolObs: fresh.poolObs,
       poolTaxa: fresh.poolTaxa,
     };
+    persistObservationPool(cacheKey, fresh.pool, { logger });
     return fresh.pool;
   };
 

@@ -18,11 +18,17 @@ router.get('/api/taxa/autocomplete', validate(autocompleteSchema), async (req, r
   try {
     const { q, rank, locale = 'fr', name_format = 'vernacular' } = req.valid;
     autocompleteCache.prune();
-    const cacheKey = buildCacheKey({ q: String(q).trim(), rank, locale, name_format });
+    const trimmedQuery = String(q).trim();
+    const cacheKey = buildCacheKey({
+      q: trimmedQuery.toLowerCase(),
+      rank,
+      locale,
+      name_format,
+    });
     const out = await autocompleteCache.getOrFetch(
       cacheKey,
       async () => {
-        const params = { q: String(q).trim(), is_active: true, per_page: 10, locale };
+        const params = { q: trimmedQuery, is_active: true, per_page: 10, locale };
         if (rank) params.rank = rank;
 
         const response = await fetchInatJSON('https://api.inaturalist.org/v1/taxa/autocomplete', params, {
@@ -35,20 +41,18 @@ router.get('/api/taxa/autocomplete', validate(autocompleteSchema), async (req, r
           return [];
         }
 
-        const taxonIds = initial.map((t) => t.id);
-        const taxaDetails = await getFullTaxaDetails(taxonIds, locale, { logger: req.log, requestId: req.id }, taxonDetailsCache);
-        const byId = new Map(taxaDetails.map((t) => [t.id, t]));
-
         return initial.map((t) => {
-          const d = byId.get(t.id);
           const displayName = name_format === 'scientific'
             ? t.name
             : (t.preferred_common_name ? `${t.preferred_common_name} (${t.name})` : t.name);
+          const ancestorIds = Array.isArray(t.ancestor_ids)
+            ? t.ancestor_ids
+            : (Array.isArray(t.ancestors) ? t.ancestors.map((a) => a.id).filter(Boolean) : []);
           return {
             id: t.id,
             name: displayName,
             rank: t.rank,
-            ancestor_ids: Array.isArray(d?.ancestors) ? d.ancestors.map((a) => a.id) : [],
+            ancestor_ids: ancestorIds,
           };
         });
       },

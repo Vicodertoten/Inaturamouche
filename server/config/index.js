@@ -222,11 +222,26 @@ export const config = {
   cooldownTargetMs: null, // null = désactivé
   cooldownLureN: parseIntWithFallback(process.env.COOLDOWN_LURE_N, 6, { min: 0, max: 60 }),
   
-  // Pool extension
+  // Pool extension & disk persistence
+  obsPerPage: parseIntWithFallback(process.env.OBS_POOL_PER_PAGE, 80, { min: 20, max: 200 }),
   maxObsPages: parseIntWithFallback(process.env.OBS_POOL_MAX_PAGES, 3, { min: 1, max: 12 }),
   distinctTaxaTarget: parseIntWithFallback(process.env.OBS_POOL_DISTINCT_TAXA_TARGET, 30, { min: 4, max: 500 }),
   degradePoolMaxTaxa: parseIntWithFallback(process.env.DEGRADE_POOL_MAX_TAXA, 24, { min: 4, max: 200 }),
   degradePoolMaxObsPerTaxon: parseIntWithFallback(process.env.DEGRADE_POOL_MAX_OBS_PER_TAXON, 2, { min: 1, max: 6 }),
+  observationPoolPersistEnabled: parseBoolean(
+    process.env.OBSERVATION_POOL_PERSIST_ENABLED,
+    process.env.NODE_ENV !== 'test'
+  ),
+  observationPoolStoreFile: process.env.OBSERVATION_POOL_STORE_FILE || 'server/data/observation-pools.json',
+  observationPoolDiskMaxEntries: parseIntWithFallback(process.env.OBSERVATION_POOL_DISK_MAX_ENTRIES, 25, {
+    min: 1,
+    max: 200,
+  }),
+  observationPoolDiskMaxAgeMs: parseIntWithFallback(
+    process.env.OBSERVATION_POOL_DISK_MAX_AGE_MS,
+    72 * 60 * 60 * 1000,
+    { min: 60 * 1000, max: 30 * 24 * 60 * 60 * 1000 }
+  ),
   
   // Lure thresholds (profondeur LCA normalisée)
   easyLureMinCloseness: 0.82,
