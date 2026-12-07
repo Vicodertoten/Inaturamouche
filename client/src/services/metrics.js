@@ -8,7 +8,7 @@ const ANON_USER_ID_KEY = 'inaturamouche_anon_user_id';
 const runtimeEnv = typeof import.meta !== 'undefined' ? import.meta.env || {} : {};
 const API_BASE_URL =
   runtimeEnv.VITE_API_URL ||
-  (runtimeEnv.DEV ? '' : 'https://inaturamouche-api.fly.dev');
+  (runtimeEnv.DEV ? '' : 'https://api.inaturaquizz.com');
 
 function getStorage(kind = 'local') {
   if (typeof window === 'undefined') return null;

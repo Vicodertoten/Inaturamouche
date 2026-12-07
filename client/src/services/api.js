@@ -55,7 +55,7 @@ export const API_BASE_URL =
   runtimeEnv.VITE_API_URL ||
   (runtimeEnv.DEV
     ? ""
-    : "https://inaturamouche-api.fly.dev");
+    : "https://api.inaturaquizz.com");
 
 /**
  * Build a full URL from a path + optional base.

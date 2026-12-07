@@ -152,6 +152,8 @@ export function PacksProvider({ children }) {
   const [homeLoading, setHomeLoading] = useState(true);
   const [homeError, setHomeError] = useState(null);
   const homeHydratedRef = useRef(false);
+  const lastHomeRequestKeyRef = useRef('');
+  const homeRequestInFlightRef = useRef(null);
   const [regionOverride, setRegionOverrideState] = useState(readRegionOverride);
 
   const detectedRegion = useMemo(() => normalizeRegionValue(detectRegion()) || 'world', []);
@@ -186,12 +188,7 @@ export function PacksProvider({ children }) {
     }
   }, []);
 
-  const loadHomeCatalog = useCallback(async ({ region, recentPackIds, regionOverride: regionOverrideArg } = {}, sourcePacks = packsRef.current) => {
-    if (!homeHydratedRef.current) {
-      setHomeLoading(true);
-    }
-    setHomeError(null);
-
+  const loadHomeCatalog = useCallback(async ({ region, recentPackIds, regionOverride: regionOverrideArg, force = false } = {}, sourcePacks = packsRef.current) => {
     const override = normalizeRegionValue(regionOverrideArg ?? regionOverride);
     const requestedRegion = normalizeRegionValue(region) || effectiveRegion;
     const resolvedRegion = override || requestedRegion || 'world';
@@ -199,6 +196,18 @@ export function PacksProvider({ children }) {
     const resolvedRecent = Array.isArray(recentPackIds) && recentPackIds.length > 0
       ? recentPackIds
       : readRecentPackIdsFromStorage();
+
+    const requestKey = `${resolvedRegion}|${override || ''}|${resolvedRecent.join(',')}`;
+    if (!force && requestKey === lastHomeRequestKeyRef.current) {
+      if (homeRequestInFlightRef.current) return homeRequestInFlightRef.current;
+      if (homeHydratedRef.current) return undefined;
+    }
+
+    if (!homeHydratedRef.current) {
+      setHomeLoading(true);
+    }
+    setHomeError(null);
+    lastHomeRequestKeyRef.current = requestKey;
 
     const params = {
       region: resolvedRegion,
@@ -210,30 +219,40 @@ export function PacksProvider({ children }) {
       params.recent_pack_ids = resolvedRecent.join(',');
     }
 
-    try {
-      const payload = await getHomePackCatalog(params);
-      const normalized = normalizeHomeCatalogPayload(payload, sourcePacks);
-      setHomeSections(normalized.sections);
-      setHomeCustomEntry(normalized.customEntry);
-      homeHydratedRef.current = true;
-    } catch (err) {
-      setHomeError(err.message || 'Unable to load home pack sections');
-      const fallback = buildHomeFallback(sourcePacks);
-      setHomeSections(fallback.sections);
-      setHomeCustomEntry(fallback.customEntry);
-      homeHydratedRef.current = true;
-    } finally {
-      setHomeLoading(false);
-    }
+    const promise = (async () => {
+      try {
+        const payload = await getHomePackCatalog(params);
+        const normalized = normalizeHomeCatalogPayload(payload, packsRef.current?.length ? packsRef.current : sourcePacks);
+        setHomeSections(normalized.sections);
+        setHomeCustomEntry(normalized.customEntry);
+        homeHydratedRef.current = true;
+      } catch (err) {
+        lastHomeRequestKeyRef.current = '';
+        setHomeError(err.message || 'Unable to load home pack sections');
+        const fallback = buildHomeFallback(packsRef.current?.length ? packsRef.current : sourcePacks);
+        setHomeSections(fallback.sections);
+        setHomeCustomEntry(fallback.customEntry);
+        homeHydratedRef.current = true;
+      } finally {
+        if (homeRequestInFlightRef.current === promise) {
+          homeRequestInFlightRef.current = null;
+        }
+        setHomeLoading(false);
+      }
+    })();
+
+    homeRequestInFlightRef.current = promise;
+    return promise;
   }, [effectiveRegion, regionOverride]);
 
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      const loadedPacks = await loadPacks();
+    void Promise.all([
+      loadPacks(),
+      loadHomeCatalog({ region: effectiveRegion }),
+    ]).catch(() => {
       if (!mounted) return;
-      await loadHomeCatalog({ region: effectiveRegion }, loadedPacks);
-    })();
+    });
     return () => {
       mounted = false;
     };

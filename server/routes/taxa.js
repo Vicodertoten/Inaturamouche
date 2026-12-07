@@ -86,6 +86,27 @@ router.get('/api/taxon/:id', proxyLimiter, async (req, res) => {
       });
     }
     const { id, locale } = parsed.data;
+    taxonDetailsCache.prune();
+    const cacheKey = `${id}:${locale}`;
+    const cachedEntry = taxonDetailsCache.getEntry(cacheKey);
+    if (cachedEntry?.value) {
+      if (cachedEntry.isStale) {
+        fetchInatJSON(
+          `https://api.inaturalist.org/v1/taxa/${id}`,
+          { locale },
+          { logger: req.log, requestId: req.id, label: 'taxon-detail' }
+        )
+          .then((freshResp) => {
+            const fresh = Array.isArray(freshResp?.results) ? freshResp.results[0] : undefined;
+            if (fresh) taxonDetailsCache.set(cacheKey, fresh);
+          })
+          .catch((refreshErr) => {
+            req.log?.warn({ requestId: req.id, error: refreshErr?.message }, 'taxon detail background refresh failed');
+          });
+      }
+      return res.json(cachedEntry.value);
+    }
+
     const response = await fetchInatJSON(
       `https://api.inaturalist.org/v1/taxa/${id}`,
       { locale },
@@ -99,6 +120,7 @@ router.get('/api/taxon/:id', proxyLimiter, async (req, res) => {
         message: 'Taxon not found.',
       });
     }
+    taxonDetailsCache.set(cacheKey, result);
     res.json(result);
   } catch (err) {
     req.log?.error({ err, requestId: req.id }, 'Unhandled taxon error');

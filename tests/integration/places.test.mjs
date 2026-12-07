@@ -244,7 +244,7 @@ integrationTest('GET /api/places/by-id returns 500 INTERNAL_SERVER_ERROR on upst
     throw new Error('Simulated API error');
   };
 
-  const res = await fetch(`${baseUrl}/api/places/by-id?ids=6753`);
+  const res = await fetch(`${baseUrl}/api/places/by-id?ids=999999`);
   assert.equal(res.status, 500);
   const body = await res.json();
   assert.equal(body.error.code, 'INTERNAL_SERVER_ERROR');
@@ -282,4 +282,40 @@ integrationTest('GET /api/places/by-id handles array-style results', async () =>
   const body = await res.json();
   assert.ok(Array.isArray(body));
   assert.equal(body.length, 1);
+});
+
+integrationTest('GET /api/places caches case-insensitively and /api/places/by-id caches by sorted IDs', async () => {
+  let searchCalls = 0;
+  let byIdCalls = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith(baseUrl)) return originalFetch(url, opts);
+    if (String(url).includes('/places/autocomplete')) {
+      searchCalls++;
+      return {
+        ok: true,
+        status: 200,
+        headers: new Map([['content-type', 'application/json']]),
+        json: async () => ({ results: [{ id: 7008, display_name: 'Namur', place_type_name: 'Province' }] }),
+      };
+    }
+    byIdCalls++;
+    return {
+      ok: true,
+      status: 200,
+      headers: new Map([['content-type', 'application/json']]),
+      json: async () => ({ results: [{ id: 7008, display_name: 'Namur' }, { id: 7009, display_name: 'Liège' }] }),
+    };
+  };
+
+  const s1 = await fetch(`${baseUrl}/api/places?q=Namur`);
+  assert.equal(s1.status, 200);
+  const s2 = await fetch(`${baseUrl}/api/places?q=namur`);
+  assert.equal(s2.status, 200);
+  assert.equal(searchCalls, 1);
+
+  const b1 = await fetch(`${baseUrl}/api/places/by-id?ids=7009,7008`);
+  assert.equal(b1.status, 200);
+  const b2 = await fetch(`${baseUrl}/api/places/by-id?ids=7008,7009`);
+  assert.equal(b2.status, 200);
+  assert.equal(byIdCalls, 1);
 });

@@ -134,14 +134,10 @@ async function persistLocked() {
   const directory = path.dirname(storeFile);
   await fs.mkdir(directory, { recursive: true });
   const tmpPath = `${storeFile}.tmp`;
-  const payload = JSON.stringify(
-    {
-      apiEvents: state.apiEvents,
-      clientEvents: state.clientEvents,
-    },
-    null,
-    2
-  );
+  const payload = JSON.stringify({
+    apiEvents: state.apiEvents,
+    clientEvents: state.clientEvents,
+  });
   await fs.writeFile(tmpPath, payload, 'utf8');
   await fs.rename(tmpPath, storeFile);
 }
@@ -154,7 +150,7 @@ function scheduleFlush() {
       await ensureLoadedLocked();
       await persistLocked();
     }).catch(() => {});
-  }, 1000);
+  }, 15000);
   if (typeof flushTimer.unref === 'function') flushTimer.unref();
 }
 

@@ -251,6 +251,28 @@ integrationTest('GET /api/taxon/:id accepts locale parameter', async () => {
   assert.equal(res.status, 200);
 });
 
+integrationTest('GET /api/taxon/:id caches taxon details across repeat requests', async () => {
+  let upstreamCalls = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith(baseUrl)) return originalFetch(url, opts);
+    upstreamCalls++;
+    return {
+      ok: true,
+      status: 200,
+      headers: new Map([['content-type', 'application/json']]),
+      json: async () => ({
+        results: [{ id: 987654, name: 'Parus major', preferred_common_name: 'Mésange charbonnière', rank: 'species' }],
+      }),
+    };
+  };
+
+  const r1 = await fetch(`${baseUrl}/api/taxon/987654?locale=fr`);
+  assert.equal(r1.status, 200);
+  const r2 = await fetch(`${baseUrl}/api/taxon/987654?locale=fr`);
+  assert.equal(r2.status, 200);
+  assert.equal(upstreamCalls, 1);
+});
+
 // Tests pour /api/taxa (batch)
 integrationTest('GET /api/taxa returns 400 BAD_REQUEST when ids is missing', async () => {
   const res = await fetch(`${baseUrl}/api/taxa`);

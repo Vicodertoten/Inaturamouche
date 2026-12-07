@@ -27,6 +27,7 @@ export const corsOptions = {
   // Frontend requests may include credentials mode "include"
   // and custom tracing/session headers for metrics/report routes.
   credentials: true,
+  maxAge: 86400,
   methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
   allowedHeaders: [
     'Origin',

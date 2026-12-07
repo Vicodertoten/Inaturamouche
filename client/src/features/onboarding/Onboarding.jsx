@@ -6,6 +6,7 @@ import { useGeoDefaultPack } from '../../hooks/useGeoDefaultPack';
 import { usePackPreviews } from '../../hooks/usePackPreviews';
 import { trackMetric } from '../../services/metrics';
 import { Button } from '../../shared/ui';
+import titleImage from '../../assets/inaturaquizz-title.webp';
 import './Onboarding.css';
 
 const ONBOARDING_STORAGE_KEY = 'inaturamouche_onboarding_done';
@@ -125,17 +126,15 @@ export default function Onboarding({ onComplete }) {
           {step === 0 && (
             <>
               <div className="onboarding-logo-wrapper">
-                <picture>
-                  <source srcSet="/assets/inaturaquizz-title.avif" type="image/avif" />
-                  <source srcSet="/assets/inaturaquizz-title.webp" type="image/webp" />
-                  <img
-                    src="/assets/inaturaquizz-title.png"
-                    alt="iNaturaQuizz"
-                    className="onboarding-logo"
-                    width="220"
-                    height="60"
-                  />
-                </picture>
+                <img
+                  src={titleImage}
+                  alt="iNaturaQuizz"
+                  className="onboarding-logo"
+                  width="220"
+                  height="69"
+                  decoding="async"
+                  fetchPriority="high"
+                />
               </div>
               <h2 className="onboarding-title">
                 {t('onboarding.welcome_title', {}, 'Bienvenue sur iNaturaQuizz !')}
