@@ -43,8 +43,8 @@ export default defineConfig({
         short_name: "iNatura",
         start_url: "/",
         display: "standalone",
-        background_color: "#ffffff",
-        theme_color: "#0E7C86",
+        background_color: "#263321",
+        theme_color: "#283618",
         icons: [
           { src: "/android-chrome-192x192.png", sizes: "192x192", type: "image/png" },
           { src: "/android-chrome-512x512.png", sizes: "512x512", type: "image/png" },
@@ -142,7 +142,7 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
           const normalizedId = id.split(path.sep).join("/");
-          if (normalizedId.includes("/node_modules/react-router-dom/")) return "router";
+          if (normalizedId.includes("/node_modules/react-router")) return "router";
           if (
             normalizedId.includes("/node_modules/leaflet/") ||
             normalizedId.includes("/node_modules/react-leaflet/") ||
@@ -150,7 +150,6 @@ export default defineConfig({
           ) {
             return "zz_leaflet";
           }
-          if (normalizedId.includes("/node_modules/d3")) return "d3";
           return "vendor";
         },
       },

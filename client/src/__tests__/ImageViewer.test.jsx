@@ -7,23 +7,34 @@ vi.mock('../context/LanguageContext.jsx', () => ({
 }));
 
 describe('ImageViewer', () => {
-  it('renders main image and navigation', async () => {
-    const images = ['http://example.com/a.jpg', 'http://example.com/b.jpg'];
-    render(<ImageViewer imageUrls={images} alt="alt text" nextImageUrl={images[1]} />);
+  it('renders medium image without large srcSet initially, and upgrades to large only on zoom', async () => {
+    const images = [
+      'https://static.inaturalist.org/photos/12345/medium.jpg',
+      'https://static.inaturalist.org/photos/67890/medium.jpg',
+    ];
+    render(<ImageViewer imageUrls={images} alt="alt text" />);
 
-    // low-res image should be in the document (loading handled by jsdom)
     const main = await screen.findByAltText('alt text');
     expect(main).toBeInTheDocument();
+    expect(main.getAttribute('src')).toContain('/medium.jpg');
+    expect(main.getAttribute('srcset')).toBeNull();
+    expect(main.getAttribute('fetchpriority')).toBe('high');
 
-    // navigation buttons present
+    // Click image wrapper to zoom -> upgrades to large
+    fireEvent.click(main);
+    expect(main.getAttribute('src')).toContain('/large.jpg');
+
+    // Click again resets zoom back to medium
+    fireEvent.click(main);
+    expect(main.getAttribute('src')).toContain('/medium.jpg');
+
+    // Navigation buttons present and functional
     const prev = screen.getByLabelText('imageViewer.previous');
     const next = screen.getByLabelText('imageViewer.next');
     expect(prev).toBeInTheDocument();
     expect(next).toBeInTheDocument();
 
-    // click next advances index
     fireEvent.click(next);
-    // dot active toggles (no direct text change but ensure still present)
-    expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
+    expect(screen.getByAltText('alt text').getAttribute('src')).toContain('67890/medium.jpg');
   });
 });

@@ -57,17 +57,15 @@ describe('Phase 0 client regressions', () => {
     expect(onComplete).toHaveBeenCalledWith({ skipped: true, packId: null });
   });
 
-  it('Onboarding completion passes skipped=false and selected packId explicitly', () => {
+  it('Onboarding 2-step completion passes skipped=false and selected packId explicitly', () => {
     const onComplete = vi.fn();
     render(<Onboarding onComplete={onComplete} />);
 
-    // Step 0 -> Step 1
+    // Step 0 -> Step 1 (Pack selection + direct start)
     fireEvent.click(screen.getByRole('button', { name: /Suivant/i }));
     // Pick second pack
     fireEvent.click(screen.getByRole('button', { name: /packs\.world_mammals/i }));
-    // Step 1 -> Step 2
-    fireEvent.click(screen.getByRole('button', { name: /Suivant/i }));
-    // Finish
+    // Direct start on step 1
     fireEvent.click(screen.getByRole('button', { name: /C'est parti/i }));
 
     expect(setActivePackIdMock).toHaveBeenCalledWith('world_mammals');

@@ -33,15 +33,14 @@ function markOnboardingDone() {
 }
 
 /**
- * Onboarding — 3-step flow for first-time users.
+ * Onboarding — 2-step flow for first-time users.
  *
  * Step 1: Welcome — app logo + concept description
- * Step 2: Choose a pack — preview photos + proper names
- * Step 3: Ready — confirmation
+ * Step 2: Choose a pack — regional preview photos + direct start
  */
 export default function Onboarding({ onComplete }) {
   const { t } = useLanguage();
-  const { packs, loading: packsLoading } = usePacks();
+  const { packs, homeSections = [], loading: packsLoading } = usePacks();
   const { setActivePackId } = useGameData();
   const geoDefaultPack = useGeoDefaultPack();
   const { getPhotos, loadPreview } = usePackPreviews();
@@ -50,25 +49,38 @@ export default function Onboarding({ onComplete }) {
   const [selectedPack, setSelectedPack] = useState(null);
   const [direction, setDirection] = useState('forward'); // for slide animation
 
-  // Pre-select geo-based pack if available
-  useEffect(() => {
-    if (!selectedPack && !packsLoading && packs.length > 0) {
-      const geo = packs.find((p) => p.id === geoDefaultPack);
-      if (geo) {
-        setSelectedPack(geoDefaultPack);
-      } else if (packs.length > 0) {
-        setSelectedPack(packs[0].id);
+  // Prioritize regionally ranked homeSections packs, falling back to full catalog
+  const visiblePacks = useMemo(() => {
+    const ordered = [];
+    const seen = new Set();
+    if (Array.isArray(homeSections)) {
+      for (const section of homeSections) {
+        for (const pack of section?.packs || []) {
+          if (!pack?.id || pack.id === 'custom' || pack.hidden || seen.has(pack.id)) continue;
+          seen.add(pack.id);
+          ordered.push(pack);
+          if (ordered.length >= MAX_VISIBLE_PACKS) return ordered;
+        }
       }
     }
-  }, [packsLoading, packs, geoDefaultPack, selectedPack]);
+    if (Array.isArray(packs)) {
+      for (const pack of packs) {
+        if (!pack?.id || pack.id === 'custom' || pack.hidden || seen.has(pack.id)) continue;
+        seen.add(pack.id);
+        ordered.push(pack);
+        if (ordered.length >= MAX_VISIBLE_PACKS) break;
+      }
+    }
+    return ordered;
+  }, [homeSections, packs]);
 
-  // Visible packs for step 2 (exclude 'custom')
-  const visiblePacks = useMemo(() => {
-    if (!packs) return [];
-    return packs
-      .filter((p) => p.id !== 'custom' && !p.hidden)
-      .slice(0, MAX_VISIBLE_PACKS);
-  }, [packs]);
+  // Pre-select geo-based pack if available
+  useEffect(() => {
+    if (!selectedPack && !packsLoading && visiblePacks.length > 0) {
+      const geo = visiblePacks.find((p) => p.id === geoDefaultPack);
+      setSelectedPack(geo ? geoDefaultPack : visiblePacks[0].id);
+    }
+  }, [packsLoading, visiblePacks, geoDefaultPack, selectedPack]);
 
   // Load pack preview photos when reaching step 2
   useEffect(() => {
@@ -80,10 +92,10 @@ export default function Onboarding({ onComplete }) {
   const handleNext = useCallback(() => {
     setDirection('forward');
     void trackMetric('onboarding_step', { step: step + 1, action: 'next' });
-    if (step < 2) {
+    if (step < 1) {
       setStep((s) => s + 1);
     } else {
-      // Final step — apply pack selection and finish
+      // Final step (step 1) — apply pack selection and start immediately
       if (selectedPack) {
         setActivePackId(selectedPack);
       }
@@ -225,39 +237,11 @@ export default function Onboarding({ onComplete }) {
             </>
           )}
 
-          {/* Step 2: Ready */}
-          {step === 2 && (
-            <>
-              <div className="onboarding-ready-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                  <polyline points="22 4 12 14.01 9 11.01" />
-                </svg>
-              </div>
-              <h2 className="onboarding-title">
-                {t('onboarding.ready_title', {}, 'Vous êtes prêt !')}
-              </h2>
-              <p className="onboarding-description">
-                {t(
-                  'onboarding.ready_description',
-                  {},
-                  'Identifiez les espèces à partir de photos, gagnez des points et enrichissez votre collection. Bonne découverte !',
-                )}
-              </p>
-            </>
-          )}
         </div>
 
         {/* Progress dots */}
         <div className="onboarding-dots" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
+          {[0, 1].map((i) => (
             <span
               key={i}
               className={`onboarding-dot${i === step ? ' onboarding-dot--active' : ''}${i < step ? ' onboarding-dot--done' : ''}`}
@@ -279,7 +263,7 @@ export default function Onboarding({ onComplete }) {
             fullWidth={step === 0}
             className="onboarding-next-btn"
           >
-            {step === 2
+            {step === 1
               ? t('onboarding.start_playing', {}, "C'est parti !")
               : t('common.next', {}, 'Suivant')}
           </Button>

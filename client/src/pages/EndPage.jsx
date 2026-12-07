@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import EndScreen from '../components/EndScreen';
 import { useGameData } from '../context/GameContext';
+import { useGameMetaStore } from '../state/gameMetaStore';
 import { useUser } from '../context/UserContext';
 import { markDailyCompleted } from '../utils/dailyChallenge';
 
@@ -12,7 +13,6 @@ const EndPage = () => {
     score,
     sessionCorrectSpecies,
     sessionSpeciesData,
-    newlyUnlocked,
     startGame,
     clearSessionFromDB,
     dailySeed,
@@ -23,6 +23,7 @@ const EndPage = () => {
     mediaType,
     activePackId,
   } = useGameData();
+  const newlyUnlocked = useGameMetaStore((s) => s.newlyUnlocked);
   const { profile } = useUser();
   const isRestartingRef = useRef(false);
   const isDailyChallenge = Boolean(dailySeed) && !isChallenge;

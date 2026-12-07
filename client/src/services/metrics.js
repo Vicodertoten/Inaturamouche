@@ -1,14 +1,22 @@
 // src/services/metrics.js
-// First-party client metrics transport (no third-party tracker).
+// First-party client metrics transport with batching + Core Web Vitals RUM.
 
 const CLIENT_SESSION_ID_KEY = 'inaturamouche_client_session_id';
 const METRICS_SESSION_ID_KEY = 'inaturamouche_metrics_session_id';
 const ANON_USER_ID_KEY = 'inaturamouche_anon_user_id';
 
+const BATCH_MAX_SIZE = 10;
+const BATCH_FLUSH_INTERVAL_MS = 10000;
+const MAX_QUEUED_EVENTS = 50;
+const MAX_PROPERTY_KEYS = 20;
+
 const runtimeEnv = typeof import.meta !== 'undefined' ? import.meta.env || {} : {};
 const API_BASE_URL =
   runtimeEnv.VITE_API_URL ||
   (runtimeEnv.DEV ? '' : 'https://api.inaturaquizz.com');
+
+let pendingEvents = [];
+let flushTimerId = null;
 
 function getStorage(kind = 'local') {
   if (typeof window === 'undefined') return null;
@@ -63,34 +71,34 @@ function getMetricsSessionId() {
 
 function sanitizeValue(value) {
   if (value == null) return null;
-  if (typeof value === 'boolean' || typeof value === 'number') return value;
-  return String(value).slice(0, 300);
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  return String(value).slice(0, 200);
 }
 
 function sanitizeProperties(properties = {}) {
   const sanitized = {};
+  let count = 0;
   for (const [key, value] of Object.entries(properties)) {
+    if (count >= MAX_PROPERTY_KEYS) break;
     if (!key || key.length > 60) continue;
     sanitized[key] = sanitizeValue(value);
+    count += 1;
   }
   return sanitized;
 }
 
-export async function trackMetric(name, properties = {}, { useBeacon = false } = {}) {
-  if (typeof window === 'undefined' || !name) return false;
+function clearFlushTimer() {
+  if (flushTimerId !== null) {
+    clearTimeout(flushTimerId);
+    flushTimerId = null;
+  }
+}
 
-  const payload = {
-    events: [
-      {
-        name: String(name),
-        session_id: getMetricsSessionId(),
-        anon_user_id: getAnonUserId(),
-        ts: Date.now(),
-        properties: sanitizeProperties(properties),
-      },
-    ],
-  };
-
+async function sendEventsBatch(events) {
+  if (typeof window === 'undefined' || !Array.isArray(events) || events.length === 0) {
+    return false;
+  }
   const endpoint = buildApiUrl('/api/metrics/events');
   const headers = {
     'Content-Type': 'application/json',
@@ -99,22 +107,89 @@ export async function trackMetric(name, properties = {}, { useBeacon = false } =
     'X-Current-Route': window.location?.pathname || '',
   };
 
-  if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    return navigator.sendBeacon(endpoint, blob);
-  }
-
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers,
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ events }),
       keepalive: true,
     });
     return res.ok;
   } catch {
     return false;
   }
+}
+
+export async function flushMetrics() {
+  clearFlushTimer();
+  if (pendingEvents.length === 0) return true;
+  const batch = pendingEvents.splice(0, MAX_QUEUED_EVENTS);
+  return sendEventsBatch(batch);
+}
+
+function scheduleFlush() {
+  if (flushTimerId !== null) return;
+  flushTimerId = setTimeout(() => {
+    flushTimerId = null;
+    void flushMetrics();
+  }, BATCH_FLUSH_INTERVAL_MS);
+}
+
+export async function trackMetric(name, properties = {}, { immediate = false, useBeacon = false } = {}) {
+  if (typeof window === 'undefined' || !name) return false;
+
+  const event = {
+    name: String(name),
+    session_id: getMetricsSessionId(),
+    anon_user_id: getAnonUserId(),
+    ts: Date.now(),
+    properties: sanitizeProperties(properties),
+  };
+
+  pendingEvents.push(event);
+  if (pendingEvents.length > MAX_QUEUED_EVENTS) {
+    pendingEvents = pendingEvents.slice(-MAX_QUEUED_EVENTS);
+  }
+
+  if (immediate || useBeacon || pendingEvents.length >= BATCH_MAX_SIZE) {
+    return flushMetrics();
+  }
+
+  scheduleFlush();
+  return true;
+}
+
+export function __resetMetricsQueueForTests() {
+  clearFlushTimer();
+  pendingEvents = [];
+}
+
+function initWebVitalsRum() {
+  if (typeof window === 'undefined') return;
+  void import('web-vitals')
+    .then(({ onCLS, onFCP, onINP, onLCP, onTTFB }) => {
+      const reportVital = (metric) => {
+        if (!metric?.name) return;
+        const value = metric.name === 'CLS'
+          ? Number(metric.value.toFixed(4))
+          : Math.round(metric.value);
+        void trackMetric('web_vital', {
+          metric: metric.name,
+          value,
+          rating: metric.rating || null,
+          navigation_type: metric.navigationType || null,
+          route: window.location?.pathname || '/',
+        });
+      };
+      onLCP(reportVital);
+      onINP(reportVital);
+      onCLS(reportVital);
+      onFCP(reportVital);
+      onTTFB(reportVital);
+    })
+    .catch(() => {
+      // Ignore if web-vitals chunk cannot load
+    });
 }
 
 export function initClientObservability() {
@@ -174,6 +249,19 @@ export function initClientObservability() {
     ...extractGrowthContext(),
   });
 
+  initWebVitalsRum();
+
+  const flushOnHide = () => {
+    void flushMetrics();
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushOnHide();
+    }
+  });
+  window.addEventListener('pagehide', flushOnHide);
+
   window.addEventListener('error', (event) => {
     void trackMetric(
       'client_error',
@@ -182,7 +270,7 @@ export function initClientObservability() {
         route: window.location?.pathname || '/',
         message: event?.message || 'Unhandled client error',
       },
-      { useBeacon: true }
+      { immediate: true }
     );
   });
 
@@ -198,7 +286,7 @@ export function initClientObservability() {
         route: window.location?.pathname || '/',
         message: reason,
       },
-      { useBeacon: true }
+      { immediate: true }
     );
   });
 }

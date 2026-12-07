@@ -6,6 +6,7 @@ import LevelUpNotification from './LevelUpNotification';
 import { computeScore, computeInGameStreakBonus } from '../utils/scoring';
 import { getAudioMimeType, normalizeMediaUrl } from '../utils/mediaUtils';
 import { useGameData } from '../context/GameContext';
+import { useGameMetaStore } from '../state/gameMetaStore';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { vibrateSuccess, vibrateError } from '../utils/haptics';
 import { notify } from '../services/notifications';
@@ -25,15 +26,14 @@ const EasyMode = () => {
     questionCount,
     maxQuestions,
     mediaType,
-    currentStreak,
-    levelUpNotification,
-    nextImageUrl,
     completeRound,
     endGame,
     dailySeedSession,
     activePackId,
     isReviewMode,
   } = useGameData();
+  const currentStreak = useGameMetaStore((s) => s.currentStreak);
+  const levelUpNotification = useGameMetaStore((s) => s.levelUpNotification);
   // Paires (id, label) alignées.
   const { t, getTaxonDisplayNames, nameFormat } = useLanguage();
   const soundUrl = normalizeMediaUrl(question?.sounds?.[0]?.file_url);
@@ -197,6 +197,26 @@ const EasyMode = () => {
     setShowSummary(true);
   }, [answeredThisQuestion, showSummary]);
 
+  // Keyboard shortcuts 1–4 for quick desktop answers matching the visible choice badges
+  useEffect(() => {
+    if (answeredThisQuestion || isSubmitting || showSummary) return undefined;
+    const onKeyDown = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      const num = Number.parseInt(event.key, 10);
+      if (num >= 1 && num <= remainingPairs.length) {
+        event.preventDefault();
+        void handleSelectAnswer(num - 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [answeredThisQuestion, isSubmitting, showSummary, remainingPairs.length, handleSelectAnswer]);
+
   const handleNext = () => {
     completeRound({
       ...scoreInfo,
@@ -268,7 +288,6 @@ const EasyMode = () => {
                   imageUrls={question.image_urls || [question.image_url]}
                   photoMeta={question.image_meta}
                   alt={imageAlt}
-                  nextImageUrl={nextImageUrl}
                 />
               )}
             </div>
@@ -287,6 +306,7 @@ const EasyMode = () => {
                     className={buttonClass}
                     onClick={() => handleSelectAnswer(idx)}
                     disabled={answeredThisQuestion || isSubmitting}
+                    aria-keyshortcuts={String(idx + 1)}
                   >
                     <span className="choice-number">{idx + 1}</span>
                     {(() => {

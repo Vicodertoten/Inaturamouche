@@ -92,7 +92,6 @@ const HomePage = () => {
   const geoDefaultPack = useGeoDefaultPack();
 
   const [hasActiveSession, setHasActiveSession] = useState(false);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [resumeSessionData, setResumeSessionData] = useState(null);
   const [reviewStats, setReviewStats] = useState(null);
   const [geoApplied, setGeoApplied] = useState(false);
@@ -148,8 +147,6 @@ const HomePage = () => {
         debugError('[HomePage] Error checking session:', err);
         setHasActiveSession(false);
         setResumeSessionData(null);
-      } finally {
-        setIsCheckingSession(false);
       }
     };
     checkSession();
@@ -228,10 +225,13 @@ const HomePage = () => {
       navigate('/play');
     } else {
       debugWarn('[HomePage] No session data');
-      notify(t?.resumeFailed || 'Impossible de reprendre la partie. La session a expiré.', {
-        type: 'error',
-        duration: 4000,
-      });
+      notify(
+        t('home.resume_failed', {}, 'Impossible de reprendre la partie. La session a expiré.'),
+        {
+          type: 'error',
+          duration: 4000,
+        }
+      );
     }
   }, [navigate, preloadPlayPage, resumeGame, t]);
 
@@ -309,8 +309,10 @@ const HomePage = () => {
     }
   }, [activePackId, customOpen, setActivePackId]);
 
-  void savedPacksVersion;
-  const savedPacks = getSavedPacks();
+  const savedPacks = useMemo(() => {
+    void savedPacksVersion;
+    return getSavedPacks();
+  }, [savedPacksVersion]);
   const advancedPanelRef = useRef(null);
   const advancedButtonRef = useRef(null);
   const customPanelRef = useRef(null);
@@ -339,7 +341,7 @@ const HomePage = () => {
       ? t('configurator.option_both', {}, 'Images + Sons')
       : t('configurator.option_images', {}, 'Images');
   const settingsLabel = t('home.settings_label', {}, 'Paramètres');
-  const isResuming = hasActiveSession && !isCheckingSession && resumeSessionData;
+  const isResuming = hasActiveSession && Boolean(resumeSessionData);
 
   useEffect(() => {
     if (isResuming) return;
@@ -515,18 +517,6 @@ const HomePage = () => {
   useEffect(() => () => clearTimeout(hoverTimerRef.current), []);
 
   /* ═══════ RENDER ═══════ */
-  if (isCheckingSession) {
-    return (
-      <div className="screen home-screen">
-        <div className="home-skeleton" aria-hidden="true">
-          <div className="skeleton-block" />
-          <div className="skeleton-line" />
-          <div className="skeleton-line short" />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="screen home-screen">
       {/* ═══════ ONBOARDING (first-time users) ═══════ */}

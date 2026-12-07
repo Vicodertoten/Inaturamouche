@@ -340,28 +340,40 @@ export async function getFullTaxaDetails(
     for (const chunk of chunks) {
       const path = `https://api.inaturalist.org/v1/taxa/${chunk.join(',')}`;
       let localizedResponse = null;
-      let defaultResponse = null;
+      let defaultResults = [];
       try {
         localizedResponse = await fetchInatJSON(path, { locale }, { logger, requestId, label: 'taxa-localized' });
+        const localizedResults = Array.isArray(localizedResponse?.results) ? localizedResponse.results : [];
         if (shouldFetchDefaultLocale) {
-          defaultResponse = await fetchInatJSON(path, {}, { logger, requestId, label: 'taxa-default' });
+          const byLocalizedId = new Map(localizedResults.map((t) => [String(t.id), t]));
+          const idsNeedingFallback = chunk.filter((id) => {
+            const taxon = byLocalizedId.get(String(id));
+            return !taxon || (!taxon.preferred_common_name && !taxon.english_common_name);
+          });
+          if (idsNeedingFallback.length > 0) {
+            const fallbackPath = `https://api.inaturalist.org/v1/taxa/${idsNeedingFallback.join(',')}`;
+            const defaultResponse = await fetchInatJSON(
+              fallbackPath,
+              {},
+              { logger, requestId, label: 'taxa-default' }
+            );
+            defaultResults = Array.isArray(defaultResponse?.results) ? defaultResponse.results : [];
+          }
         }
+        const merged = mergeLocalizedDefaults(localizedResults, defaultResults, chunk);
+        for (const taxon of merged) {
+          if (taxon?.id != null) {
+            const cacheKey = `${String(taxon.id)}:${locale}`;
+            taxonDetailsCache.set(cacheKey, taxon);
+          }
+        }
+        aggregated.push(...merged);
       } catch (err) {
         if (shouldBackoffTaxaRefresh(err)) {
           setTaxaRefreshBackoff(chunk, locale);
         }
         throw err;
       }
-      const localizedResults = Array.isArray(localizedResponse?.results) ? localizedResponse.results : [];
-      const defaultResults = Array.isArray(defaultResponse?.results) ? defaultResponse.results : [];
-      const merged = mergeLocalizedDefaults(localizedResults, defaultResults, chunk);
-      for (const taxon of merged) {
-        if (taxon?.id != null) {
-          const cacheKey = `${String(taxon.id)}:${locale}`;
-          taxonDetailsCache.set(cacheKey, taxon);
-        }
-      }
-      aggregated.push(...merged);
     }
 
     return aggregated;

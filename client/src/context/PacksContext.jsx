@@ -64,7 +64,7 @@ function readRecentPackIdsFromStorage() {
     return parsed
       .map((item) => String(item || '').trim())
       .filter((item) => item && item !== 'custom')
-      .slice(0, 12);
+      .slice(0, 8);
   } catch {
     return [];
   }
@@ -189,6 +189,9 @@ export function PacksProvider({ children }) {
   }, []);
 
   const loadHomeCatalog = useCallback(async ({ region, recentPackIds, regionOverride: regionOverrideArg, force = false } = {}, sourcePacks = packsRef.current) => {
+    if (!packsRef.current || packsRef.current.length <= 1) {
+      void loadPacks();
+    }
     const override = normalizeRegionValue(regionOverrideArg ?? regionOverride);
     const requestedRegion = normalizeRegionValue(region) || effectiveRegion;
     const resolvedRegion = override || requestedRegion || 'world';
@@ -243,9 +246,13 @@ export function PacksProvider({ children }) {
 
     homeRequestInFlightRef.current = promise;
     return promise;
-  }, [effectiveRegion, regionOverride]);
+  }, [effectiveRegion, loadPacks, regionOverride]);
 
   useEffect(() => {
+    const pathname = typeof window !== 'undefined' ? window.location?.pathname || '/' : '/';
+    const isStaticInfoRoute = /^\/(?:legal|about|guide)\/?$/.test(pathname);
+    if (isStaticInfoRoute) return undefined;
+
     let mounted = true;
     void Promise.all([
       loadPacks(),

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getDefaultProfile, loadProfileFromStore, saveProfile } from '../services/PlayerProfile';
 import { checkDailyStreak } from '../services/StreakService';
 import { migrateLocalStorageToIndexedDB } from '../services/MigrationService';
@@ -303,21 +303,38 @@ export function UserProvider({ children }) {
     setAchievementQueue((prev) => prev.slice(1));
   }, []);
 
-  const value = {
-    profile,
-    updateProfile,
-    refreshProfile,
-    achievementQueue,
-    queueAchievements,
-    popAchievement,
-    recordEncounter,
-    getCollectionStats,
-    getSpeciesDetail,
-    getSpeciesById, // Legacy
-    getSpeciesStats, // Legacy
-    collectionVersion,
-    ensureEncyclopediaSeeded,
-  };
+  const value = useMemo(
+    () => ({
+      profile,
+      updateProfile,
+      refreshProfile,
+      achievementQueue,
+      queueAchievements,
+      popAchievement,
+      recordEncounter,
+      getCollectionStats,
+      getSpeciesDetail,
+      getSpeciesById, // Legacy
+      getSpeciesStats, // Legacy
+      collectionVersion,
+      ensureEncyclopediaSeeded,
+    }),
+    [
+      profile,
+      updateProfile,
+      refreshProfile,
+      achievementQueue,
+      queueAchievements,
+      popAchievement,
+      recordEncounter,
+      getCollectionStats,
+      getSpeciesDetail,
+      getSpeciesById,
+      getSpeciesStats,
+      collectionVersion,
+      ensureEncyclopediaSeeded,
+    ]
+  );
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>;
 }

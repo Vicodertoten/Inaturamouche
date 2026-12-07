@@ -11,15 +11,11 @@
     <meta name="author" content="iNaturaQuizz" />
     <link rel="canonical" href="https://inaturaquizz.com/" />
 
-    <!-- hreflang for multilingual SEO -->
-    <link rel="alternate" hreflang="fr" href="https://inaturaquizz.com/" />
-    <link rel="alternate" hreflang="en" href="https://inaturaquizz.com/" />
-    <link rel="alternate" hreflang="nl" href="https://inaturaquizz.com/" />
-    <link rel="alternate" hreflang="x-default" href="https://inaturaquizz.com/" />
-
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="iNaturaQuizz" />
     <meta property="og:locale" content="fr_FR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="nl_NL" />
     <meta property="og:title" content="iNaturaQuizz - Quiz nature interactif" />
     <meta
       property="og:description"
@@ -42,13 +38,14 @@
     <link rel="preload" href="/fonts/poppins-600.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin />
 
-    <!-- Keep only the most immediately useful connection warm for first paint -->
+    <!-- Keep only the most immediately useful connections warm for first paint -->
+    <link rel="preconnect" href="https://api.inaturaquizz.com" crossorigin />
+    <link rel="dns-prefetch" href="https://api.inaturaquizz.com" />
     <link rel="preconnect" href="https://static.inaturalist.org" />
     <link rel="dns-prefetch" href="https://static.inaturalist.org" />
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 
-    <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#283618" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

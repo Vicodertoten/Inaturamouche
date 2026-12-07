@@ -15,6 +15,7 @@ import { trackMetric } from '../../services/metrics';
 import { getLevelFromXp } from '../../utils/scoring';
 import { getRarityInfo } from '../../utils/rarityUtils';
 import { useLanguage } from '../../context/LanguageContext';
+import { useGameMetaStore } from '../../state/gameMetaStore';
 import { computeRoundEconomy } from '../../utils/economy';
 import {
   createSeedSessionId,
@@ -117,13 +118,9 @@ export function useGameActions({
   fetchQuestion,
   clearSessionFromDB,
   questionStartTimeRef,
-  currentStreak,
   setCurrentStreak,
-  longestStreak,
   setLongestStreak,
-  inGameShields,
   setInGameShields,
-  hasPermanentShield,
   setNewlyUnlocked,
   setRecentXPGain,
   setInitialSessionXP,
@@ -171,6 +168,7 @@ export function useGameActions({
     setSessionMissedSpecies([]);
     setNewlyUnlocked([]);
     setRarityCelebration?.(null);
+    const { hasPermanentShield } = useGameMetaStore.getState();
     setInGameShields(hasPermanentShield ? 1 : 0);
     setRecentXPGain(0);
     setInitialSessionXP(profile?.xp || 0);
@@ -178,7 +176,6 @@ export function useGameActions({
     clearAchievementsTimer();
   }, [
     clearAchievementsTimer,
-    hasPermanentShield,
     profile?.xp,
     setInGameShields,
     setInitialSessionXP,
@@ -585,6 +582,7 @@ export function useGameActions({
         stats: updateWeekendStats(profileWithStreakUpdate.stats, new Date()),
       };
 
+      const { currentStreak, longestStreak } = useGameMetaStore.getState();
       profileWithWeekendStats.stats.lastSessionStreak = currentStreak;
       if (longestStreak > (profileWithWeekendStats.stats.longestStreak || 0)) {
         profileWithWeekendStats.stats.longestStreak = longestStreak;
@@ -698,14 +696,12 @@ export function useGameActions({
       clearAchievementsTimer,
       clearSessionFromDB,
       clearUnlockedLater,
-      currentStreak,
       dailySeed,
       daysBetween,
       getDateKey,
       gameMode,
       isChallenge,
       isReviewMode,
-      longestStreak,
       maxQuestions,
       profile,
       questionCount,
@@ -761,6 +757,7 @@ export function useGameActions({
 
       const currentQuestionId = resolvedAnswer.id;
       const isCorrectFinal = typeof isCorrect === 'boolean' ? isCorrect : points > 0;
+      const { currentStreak, longestStreak, inGameShields } = useGameMetaStore.getState();
 
       let newStreak = currentStreak;
       if (!isCorrectFinal) {
@@ -1040,11 +1037,14 @@ export function useGameActions({
 
       const hasLimit = hasQuestionLimit(maxQuestions);
       if (!hasLimit || questionCount < maxQuestions) {
-        setQuestionCount((prev) => prev + 1);
+        const nextIndex = questionCount + 1;
+        setQuestionCount(nextIndex);
         if (nextQuestion) {
           setQuestion(nextQuestion);
           setNextQuestion(null);
-          fetchQuestion(true);
+          if (!hasLimit || nextIndex < maxQuestions) {
+            fetchQuestion(true);
+          }
         } else {
           setQuestion(null);
           fetchQuestion();
@@ -1063,13 +1063,10 @@ export function useGameActions({
       activePack,
       addSpeciesToCollection,
       calculateXPMultipliers,
-      currentStreak,
       fetchQuestion,
       finalizeGame,
       gameMode,
-      inGameShields,
       isReviewMode,
-      longestStreak,
       maxQuestions,
       nameFormat,
       nextQuestion,

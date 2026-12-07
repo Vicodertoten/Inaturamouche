@@ -130,15 +130,16 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
   
   const currentMeta = useMemo(() => photoMeta?.[currentIndex] || null, [photoMeta, currentIndex]);
   const lowResUrl = useMemo(() => hasImages ? getSizedImageUrl(imageUrls[currentIndex], 'small') : null, [imageUrls, currentIndex, hasImages]);
-  // Medium (~500px) pour chargement rapide mobile, large pour zoom uniquement
+  // Medium (~500px) pour chargement rapide et hit cache preload ; large (~1024px) chargé uniquement au zoom
   const mediumUrl = useMemo(() => hasImages ? getSizedImageUrl(imageUrls[currentIndex], 'medium') : null, [imageUrls, currentIndex, hasImages]);
   const largeUrl = useMemo(() => hasImages ? getSizedImageUrl(imageUrls[currentIndex], 'large') : null, [imageUrls, currentIndex, hasImages]);
+  const activeMainUrl = scale > 1 && largeUrl ? largeUrl : mediumUrl;
 
-  // When the effective high-res URL changes (e.g. resume from pause), reset loading states
+  // When the effective image URL changes (e.g. next question or resume), reset loading states
   useEffect(() => {
     setIsLowResLoaded(false);
     setIsHighResLoaded(false);
-  }, [mediumUrl, largeUrl]);
+  }, [mediumUrl]);
 
   if (!hasImages) return <div className="image-viewer-container">{t('imageViewer.loading')}</div>;
 
@@ -170,13 +171,12 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
           />
           <img
             loading={supportsLazyLoading ? 'eager' : undefined}
+            fetchPriority="high"
             className={`image-main ${isHighResLoaded ? 'is-loaded' : ''}`}
-            src={mediumUrl}
-            srcSet={`${mediumUrl} 1x, ${largeUrl} 2x`}
-            sizes="100vw"
+            src={activeMainUrl}
             alt={alt}
             onLoad={handleImageLoad}
-            key={`main-${currentIndex}`}
+            key={mediumUrl || `main-${currentIndex}`}
             draggable={false}
             style={{
               transform: `translate(${transform.x}px, ${transform.y}px) scale(${scale})`,

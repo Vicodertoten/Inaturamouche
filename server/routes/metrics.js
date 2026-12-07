@@ -37,6 +37,7 @@ const EVENT_NAMES = [
   'explanation_render_ignored_stale',
   'explanation_badge_displayed',
   'share_click',
+  'web_vital',
 ];
 
 const MAX_EVENT_PROPERTY_KEYS = 20;

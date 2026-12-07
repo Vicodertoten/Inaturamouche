@@ -10,7 +10,6 @@ import { useGameRequests } from '../hooks/game/useGameRequests';
 import { useGamePersistence } from '../hooks/game/useGamePersistence';
 import { useGameActions } from '../hooks/game/useGameActions';
 import { useGameProfileSync } from '../hooks/game/useGameProfileSync';
-import { useGameNextImage } from '../hooks/game/useGameNextImage';
 import { DEFAULT_MAX_QUESTIONS } from '../hooks/game/gameUtils';
 
 export { DEFAULT_MAX_QUESTIONS } from '../hooks/game/gameUtils';
@@ -33,27 +32,19 @@ export function GameProvider({ children }) {
     setError,
   } = gameSession;
 
-  // Zustand store — replaces XPContext, StreakContext, AchievementContext
-  const recentXPGain = useGameMetaStore((s) => s.recentXPGain);
-  const setRecentXPGain = useGameMetaStore((s) => s.setRecentXPGain);
-  const initialSessionXP = useGameMetaStore((s) => s.initialSessionXP);
-  const setInitialSessionXP = useGameMetaStore((s) => s.setInitialSessionXP);
-  const levelUpNotification = useGameMetaStore((s) => s.levelUpNotification);
-  const setLevelUpNotification = useGameMetaStore((s) => s.setLevelUpNotification);
-
-  const currentStreak = useGameMetaStore((s) => s.currentStreak);
-  const setCurrentStreak = useGameMetaStore((s) => s.setCurrentStreak);
-  const longestStreak = useGameMetaStore((s) => s.longestStreak);
-  const setLongestStreak = useGameMetaStore((s) => s.setLongestStreak);
-  const inGameShields = useGameMetaStore((s) => s.inGameShields);
-  const setInGameShields = useGameMetaStore((s) => s.setInGameShields);
-  const hasPermanentShield = useGameMetaStore((s) => s.hasPermanentShield);
-  const setHasPermanentShield = useGameMetaStore((s) => s.setHasPermanentShield);
-
-  const newlyUnlocked = useGameMetaStore((s) => s.newlyUnlocked);
-  const setNewlyUnlocked = useGameMetaStore((s) => s.setNewlyUnlocked);
-  const clearAchievementsTimer = useGameMetaStore((s) => s.clearAchievementsTimer);
-  const clearUnlockedLater = useGameMetaStore((s) => s.clearUnlockedLater);
+  // Zustand actions only (stable refs; reactive state is read via leaf selectors to avoid root re-renders)
+  const {
+    setRecentXPGain,
+    setInitialSessionXP,
+    setLevelUpNotification,
+    setCurrentStreak,
+    setLongestStreak,
+    setInGameShields,
+    setHasPermanentShield,
+    setNewlyUnlocked,
+    clearAchievementsTimer,
+    clearUnlockedLater,
+  } = useGameMetaStore.getState();
 
   useGameProfileSync({
     profile,
@@ -100,10 +91,6 @@ export function GameProvider({ children }) {
     sessionCorrectSpecies: gameSession.sessionCorrectSpecies,
     sessionSpeciesData: gameSession.sessionSpeciesData,
     sessionMissedSpecies: gameSession.sessionMissedSpecies,
-    currentStreak,
-    longestStreak,
-    inGameShields,
-    hasPermanentShield,
     nextQuestion: gameSession.nextQuestion,
     activePackId: gameConfig.activePackId,
     customFilters: gameConfig.customFilters,
@@ -196,13 +183,9 @@ export function GameProvider({ children }) {
     fetchQuestion,
     clearSessionFromDB,
     questionStartTimeRef,
-    currentStreak,
     setCurrentStreak,
-    longestStreak,
     setLongestStreak,
-    inGameShields,
     setInGameShields,
-    hasPermanentShield,
     setNewlyUnlocked,
     setRecentXPGain,
     setInitialSessionXP,
@@ -212,11 +195,6 @@ export function GameProvider({ children }) {
     clearAchievementsTimer,
     clearUnlockedLater,
     setRarityCelebration: gameSession.setRarityCelebration,
-  });
-
-  const { nextImageUrl } = useGameNextImage({
-    mediaType: gameConfig.mediaType,
-    nextQuestion: gameSession.nextQuestion,
   });
 
   useEffect(() => {
@@ -260,17 +238,7 @@ export function GameProvider({ children }) {
       setRarityCelebration: gameSession.setRarityCelebration,
       isReviewMode: gameConfig.isReviewMode,
       reviewTaxonIds: gameConfig.reviewTaxonIds,
-      currentStreak,
-      longestStreak,
-      inGameShields,
-      hasPermanentShield,
       currentMultiplier,
-      newlyUnlocked,
-      nextImageUrl,
-      recentXPGain,
-      initialSessionXP,
-      levelUpNotification,
-      xpMultipliers: calculateXPMultipliers(profile, currentStreak),
       updateScore,
       completeRound,
       endGame,
@@ -288,7 +256,6 @@ export function GameProvider({ children }) {
       clearSessionFromDB,
       completeRound,
       currentMultiplier,
-      currentStreak,
       endGame,
       gameConfig.activePackId,
       gameConfig.customFilters,
@@ -318,16 +285,7 @@ export function GameProvider({ children }) {
       gameSession.sessionStats,
       gameSession.rarityCelebration,
       gameSession.setRarityCelebration,
-      hasPermanentShield,
-      inGameShields,
-      initialSessionXP,
-      levelUpNotification,
-      longestStreak,
-      newlyUnlocked,
-      nextImageUrl,
       pauseGame,
-      profile,
-      recentXPGain,
       resetToLobby,
       resumeGame,
       startGame,

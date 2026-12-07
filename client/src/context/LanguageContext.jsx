@@ -19,6 +19,24 @@ const LANGUAGE_LOADERS = {
   nl: async () => (await import('../locales/nl')).default,
 };
 
+const initialLanguageCache = { [DEFAULT_LANGUAGE]: fr };
+const preloadedLanguagePromises = {};
+
+function preloadLanguageBundle(lang) {
+  if (!lang || initialLanguageCache[lang] || !LANGUAGE_LOADERS[lang]) {
+    return Promise.resolve(initialLanguageCache[lang] || fr);
+  }
+  if (!preloadedLanguagePromises[lang]) {
+    preloadedLanguagePromises[lang] = LANGUAGE_LOADERS[lang]()
+      .then((dict) => {
+        initialLanguageCache[lang] = dict;
+        return dict;
+      })
+      .catch(() => fr);
+  }
+  return preloadedLanguagePromises[lang];
+}
+
 const LanguageContext = createContext(null);
 
 function safeStorageGet(key) {
@@ -87,14 +105,14 @@ export function LanguageProvider({ children }) {
   const [language, setLanguageState] = useState(getStoredLanguage);
   const [nameFormat, setNameFormat] = useState(getStoredNameFormat);
   const [messagesByLanguage, setMessagesByLanguage] = useState(() => ({
-    [DEFAULT_LANGUAGE]: fr,
+    ...initialLanguageCache,
   }));
 
   const loadLanguageMessages = useCallback(async (nextLanguage) => {
     if (!LANGUAGE_LOADERS[nextLanguage]) return;
     if (messagesByLanguage[nextLanguage]) return;
     try {
-      const loaded = await LANGUAGE_LOADERS[nextLanguage]();
+      const loaded = await preloadLanguageBundle(nextLanguage);
       setMessagesByLanguage((prev) => {
         if (prev[nextLanguage]) return prev;
         return { ...prev, [nextLanguage]: loaded };
@@ -224,7 +242,21 @@ export function LanguageProvider({ children }) {
     ]
   );
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  // Kick off eager preload of stored non-default locale immediately on module load
+  const isLanguageReady = Boolean(messagesByLanguage[language]);
+
+  return (
+    <LanguageContext.Provider value={value}>
+      {isLanguageReady ? children : null}
+    </LanguageContext.Provider>
+  );
+}
+
+if (typeof window !== 'undefined') {
+  const startupLang = getStoredLanguage();
+  if (startupLang && startupLang !== DEFAULT_LANGUAGE) {
+    void preloadLanguageBundle(startupLang);
+  }
 }
 
 export function useLanguage() {

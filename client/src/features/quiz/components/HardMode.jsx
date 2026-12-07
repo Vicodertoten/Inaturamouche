@@ -9,6 +9,7 @@ import './HardMode.css';
 import { computeScore, computeInGameStreakBonus } from '../../../utils/scoring';
 import { getAudioMimeType, normalizeMediaUrl } from '../../../utils/mediaUtils';
 import { useGameData } from '../../../context/GameContext';
+import { useGameMetaStore } from '../../../state/gameMetaStore';
 import { useLanguage } from '../../../context/LanguageContext.jsx';
 import { vibrateSuccess, vibrateError } from '../../../utils/haptics';
 import { submitQuizAnswer } from '../../../services/api';
@@ -20,11 +21,6 @@ const INITIAL_GUESSES = 3;
 function HardMode() {
   const {
     question,
-    nextImageUrl,
-    currentStreak,
-    inGameShields,
-    hasPermanentShield,
-    levelUpNotification,
     completeRound,
     endGame,
     mediaType,
@@ -34,6 +30,10 @@ function HardMode() {
     activePackId,
     isReviewMode,
   } = useGameData();
+  const currentStreak = useGameMetaStore((s) => s.currentStreak);
+  const inGameShields = useGameMetaStore((s) => s.inGameShields);
+  const hasPermanentShield = useGameMetaStore((s) => s.hasPermanentShield);
+  const levelUpNotification = useGameMetaStore((s) => s.levelUpNotification);
 
   const { t, getTaxonDisplayNames } = useLanguage();
   const maxGuesses = Math.max(1, Number(question?.hard_mode?.max_guesses) || INITIAL_GUESSES);
@@ -316,7 +316,6 @@ function HardMode() {
                       imageUrls={question.image_urls || [question.image_url]}
                       photoMeta={question.image_meta}
                       alt={imageAlt}
-                      nextImageUrl={nextImageUrl}
                     />
                   )}
                 </div>

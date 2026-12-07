@@ -170,7 +170,7 @@ describe('RoundSummaryModal', () => {
       expect(screen.getByText('Conseil générique')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/Le repere rapide n'est pas disponible/)).toBeInTheDocument();
+    expect(screen.getByText(/Le repère rapide n'est pas disponible/)).toBeInTheDocument();
   });
 
   it('keeps loading the brief explanation until the server responds', async () => {

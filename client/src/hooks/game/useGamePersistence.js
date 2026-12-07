@@ -3,6 +3,7 @@ import { active_session } from '../../services/db';
 import { DEFAULT_MAX_QUESTIONS, DEFAULT_MEDIA_TYPE, normalizeGameMode } from './gameUtils';
 import { debugError, debugLog } from '../../utils/logger';
 import { isDailySeedStale, isDailyCompleted } from '../../utils/dailyChallenge';
+import { useGameMetaStore } from '../../state/gameMetaStore';
 
 export function useGamePersistence({
   isGameActive,
@@ -13,10 +14,6 @@ export function useGamePersistence({
   sessionCorrectSpecies,
   sessionSpeciesData,
   sessionMissedSpecies,
-  currentStreak,
-  longestStreak,
-  inGameShields,
-  hasPermanentShield,
   nextQuestion,
   activePackId,
   customFilters,
@@ -64,6 +61,9 @@ export function useGamePersistence({
   const pauseGame = useCallback(async () => {
     if (!isGameActive) return;
 
+    const { currentStreak, longestStreak, inGameShields, hasPermanentShield } =
+      useGameMetaStore.getState();
+
     const sessionData = {
       id: 1,
       currentQuestionIndex: questionCount,
@@ -108,10 +108,6 @@ export function useGamePersistence({
     sessionCorrectSpecies,
     sessionSpeciesData,
     sessionMissedSpecies,
-    currentStreak,
-    longestStreak,
-    inGameShields,
-    hasPermanentShield,
     nextQuestion,
     activePackId,
     customFilters,
