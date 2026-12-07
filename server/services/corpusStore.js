@@ -5,16 +5,13 @@
 import fs from 'node:fs';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
-import crypto from 'node:crypto';
-import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config/index.js';
 import { decodeIdCsv } from '../../shared/corpusSchema.js';
 import { syncTaxonomyIndexFromManifest } from './taxonomyIndex.js';
+import { downloadGunzipVerifyToFile } from '../utils/streamDownload.js';
 
-const gunzip = promisify(zlib.gunzip);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
 
@@ -206,22 +203,7 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
       if (!dbInstance || !expectedSha || currentSha !== expectedSha) {
         const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
         try {
-          const res = await fetch(manifest.corpus.url, {
-            headers: { 'User-Agent': 'iNaturaQuizz-API/2.0' },
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status} fetching corpus DB`);
-          const gzBuffer = Buffer.from(await res.arrayBuffer());
-          const rawBuffer = await gunzip(gzBuffer);
-
-          if (expectedSha) {
-            const actualSha = crypto.createHash('sha256').update(rawBuffer).digest('hex');
-            if (actualSha !== expectedSha) {
-              throw new Error(`Corpus DB sha256 mismatch (expected ${expectedSha.slice(0, 12)}, got ${actualSha.slice(0, 12)})`);
-            }
-          }
-
-          await fsp.mkdir(path.dirname(targetPath), { recursive: true });
-          await fsp.writeFile(tmpPath, rawBuffer);
+          await downloadGunzipVerifyToFile(manifest.corpus.url, tmpPath, { expectedSha });
           closeDbQuietly();
           await fsp.rename(tmpPath, targetPath);
           if (expectedSha) {

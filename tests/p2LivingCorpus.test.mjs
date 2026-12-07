@@ -38,6 +38,7 @@ import {
 } from '../server/services/liveDripService.js';
 import { buildQuizQuestion } from '../server/services/questionGenerator.js';
 import { config } from '../server/config/index.js';
+import { runWithConcurrency } from '../scripts/r2/harvestCorpus.mjs';
 
 test('P2.1 licenseGuard strictly rejects ARR, null, ND and respects commercial mode', () => {
   assert.equal(isAllowedMediaLicense('cc0', 'cc_non_commercial'), true);
@@ -373,4 +374,19 @@ test('P2.4 InatBudgetGovernor + liveDripService enforces P1/P2 priority, latency
   });
   assert.equal(miss, null);
   clearLiveDripBuffers();
+});
+
+test('P2.3 runWithConcurrency bounds parallel workers and preserves result order', async () => {
+  let active = 0;
+  let peak = 0;
+  const items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const out = await runWithConcurrency(items, 6, async (n) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((r) => setTimeout(r, 10));
+    active -= 1;
+    return n * 2;
+  });
+  assert.deepEqual(out, items.map((n) => n * 2));
+  assert.ok(peak <= 6 && peak >= 2);
 });

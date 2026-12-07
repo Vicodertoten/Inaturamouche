@@ -32,7 +32,13 @@ router.get('/api/taxa/autocomplete', proxyLimiter, validate(autocompleteSchema),
         nameFormat: name_format,
         limit: 10,
       });
-      if (Array.isArray(localResults) && (localResults.length >= 3 || !inatBudget.isCircuitHealthy())) {
+      const isSpecificQuery = trimmedQuery.includes(' ') || trimmedQuery.length >= 6;
+      if (
+        Array.isArray(localResults) &&
+        (localResults.length >= 3 ||
+          (isSpecificQuery && localResults.length >= 1) ||
+          !inatBudget.isCircuitHealthy())
+      ) {
         res.set('X-Taxonomy-Source', 'local-sqlite');
         return res.json(localResults);
       }

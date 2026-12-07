@@ -34,7 +34,7 @@ concurrency:
 jobs:
   harvest-corpus:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,7 +58,7 @@ jobs:
           MEDIA_LICENSE_MODE: cc_non_commercial
           R2_MEDIA_SOFT_CAP_GB: '45'
         run: |
-          ARGS="--mode=${{ inputs.mode || 'grow' }} --grow-per-pack=${{ inputs.grow_per_pack || '60' }}"
+          ARGS="--mode=${{ inputs.mode || 'grow' }} --grow-per-pack=${{ inputs.grow_per_pack || '60' }} --media-concurrency=6 --checkpoint-every=6"
           if [ -n "${{ inputs.packs }}" ]; then
             ARGS="$ARGS --packs=${{ inputs.packs }}"
           fi

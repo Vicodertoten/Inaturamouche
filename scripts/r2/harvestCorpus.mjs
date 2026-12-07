@@ -39,6 +39,28 @@ const DYNAMIC_MAX_OBS_PER_SPECIES_BOOTSTRAP = 4;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Execute an async worker across `items` with bounded concurrency while preserving order.
+ */
+export async function runWithConcurrency(items, concurrency, worker) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const limit = Math.max(1, Math.min(Number(concurrency) || 1, items.length));
+  const results = new Array(items.length);
+  let nextIdx = 0;
+
+  const runner = async () => {
+    while (true) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, runner));
+  return results;
+}
+
 class PoliteInatFetcher {
   constructor({ minIntervalMs = POLITE_MIN_INTERVAL_MS, logger = console } = {}) {
     this.minIntervalMs = minIntervalMs;
@@ -446,13 +468,15 @@ async function enrichTaxaTrilingual(db, taxonIds, { fetcher, taxonomyDb, logger 
   logger.info?.(`[harvester] Enriched ${merged.size} taxa trilingually from iNat`);
 }
 
-async function computeConfusionEdgesForPack(db, packId, { fetcher, skipSimilarApi = false }) {
+async function computeConfusionEdgesForPack(db, packId, { fetcher, skipSimilarApi = false, maxSimilarPerPack = 35 }) {
   const taxonRows = db
     .prepare(
-      `SELECT DISTINCT t.id, t.ancestor_ids, t.iconic_taxon_id
+      `SELECT t.id, t.ancestor_ids, t.iconic_taxon_id, COUNT(po.obs_id) AS obs_cnt
        FROM pack_observations po
        JOIN taxa t ON t.id = po.taxon_id
-       WHERE po.pack_id = ?`
+       WHERE po.pack_id = ?
+       GROUP BY t.id
+       ORDER BY obs_cnt DESC`
     )
     .all(packId);
 
@@ -468,14 +492,17 @@ async function computeConfusionEdgesForPack(db, packId, { fetcher, skipSimilarAp
     iconicMap.set(id, row.iconic_taxon_id || null);
   }
 
-  // Only fetch similar_species for taxa that do not yet have any 'similar+lca' confusion edges
-  const existingCheck = db.prepare(
-    'SELECT 1 FROM confusion_edges WHERE target_taxon_id = ? LIMIT 1'
+  // Only fetch similar_species for top taxa lacking any 'similar+lca' edge (cumulative across weekly runs)
+  const existingSimilarCheck = db.prepare(
+    "SELECT 1 FROM confusion_edges WHERE target_taxon_id = ? AND source LIKE 'similar%' LIMIT 1"
   );
   const similarMap = new Map();
-  if (!skipSimilarApi) {
+  let similarFetched = 0;
+  if (!skipSimilarApi && maxSimilarPerPack > 0) {
     for (const tid of taxonIds) {
-      if (existingCheck.get(tid)) continue;
+      if (similarFetched >= maxSimilarPerPack) break;
+      if (existingSimilarCheck.get(tid)) continue;
+      similarFetched += 1;
       try {
         const resp = await fetcher.getJson('/identifications/similar_species', {
           taxon_id: tid,
@@ -591,6 +618,9 @@ function parseCliArgs(argv) {
     dryRun: false,
     skipMedia: false,
     skipSimilar: false,
+    maxSimilarPerPack: 25,
+    mediaConcurrency: 6,
+    checkpointEvery: 6,
   };
 
   for (const raw of argv) {
@@ -598,6 +628,13 @@ function parseCliArgs(argv) {
     else if (raw === '--dry-run') args.dryRun = true;
     else if (raw === '--skip-media') args.skipMedia = true;
     else if (raw === '--skip-similar') args.skipSimilar = true;
+    else if (raw.startsWith('--max-similar-per-pack=')) {
+      args.maxSimilarPerPack = Math.max(0, Number.parseInt(raw.slice('--max-similar-per-pack='.length), 10) || 0);
+    } else if (raw.startsWith('--media-concurrency=')) {
+      args.mediaConcurrency = Math.max(1, Math.min(16, Number.parseInt(raw.slice('--media-concurrency='.length), 10) || 6));
+    } else if (raw.startsWith('--checkpoint-every=')) {
+      args.checkpointEvery = Math.max(0, Number.parseInt(raw.slice('--checkpoint-every='.length), 10) || 0);
+    }
     else if (raw.startsWith('--packs=')) {
       args.packs = raw
         .slice('--packs='.length)
@@ -625,7 +662,7 @@ async function main() {
 
   await fsp.mkdir(path.dirname(args.dbPath), { recursive: true });
 
-  // Pull existing cumulative corpus from R2 when uploading so every run is strictly cumulative
+  // Pull existing cumulative corpus & taxonomy from R2 when uploading
   let existingManifest = null;
   if (r2) {
     existingManifest = await r2.getJson('snapshots/v1/manifest.json');
@@ -634,6 +671,14 @@ async function main() {
       if (existingRaw) {
         await fsp.writeFile(args.dbPath, existingRaw);
         console.info(`[harvester] Restored cumulative corpus from R2 (${(existingRaw.length / 1024 / 1024).toFixed(2)} MB)`);
+      }
+    }
+    if (!fs.existsSync(args.taxonomyPath) && existingManifest?.taxonomy?.key) {
+      const taxRaw = await r2.getGunzippedBuffer(existingManifest.taxonomy.key);
+      if (taxRaw) {
+        await fsp.mkdir(path.dirname(args.taxonomyPath), { recursive: true });
+        await fsp.writeFile(args.taxonomyPath, taxRaw);
+        console.info(`[harvester] Restored taxonomy DB from R2 for local trilingual enrichment (${(taxRaw.length / 1024 / 1024).toFixed(2)} MB)`);
       }
     }
   }
@@ -687,98 +732,7 @@ async function main() {
   const checkExistingObs = db.prepare('SELECT id FROM observations WHERE id = ?');
   const existingPackObsStmt = db.prepare('SELECT obs_id FROM pack_observations WHERE pack_id = ?');
 
-  try {
-    for (const pack of selectedPacks) {
-      const existingIds = new Set(existingPackObsStmt.all(pack.id).map((r) => Number(r.obs_id)));
-      const effectiveMode = existingIds.size < 40 ? 'bootstrap' : args.mode;
-
-      const freshObs = await fetchPackObservations({
-        pack,
-        mode: effectiveMode,
-        growPerPack: args.growPerPack,
-        licenseMode: args.licenseMode,
-        fetcher,
-        existingObsIdsForPack: existingIds,
-        logger: console,
-      });
-
-      const touchedTaxonIds = new Set();
-      const now = Date.now();
-
-      for (const obs of freshObs) {
-        const alreadyInCorpus = Boolean(checkExistingObs.get(obs.id));
-        if (!alreadyInCorpus) {
-          const mirroredPhotos = [];
-          for (const photo of obs.photos) {
-            const m = await mirror.mirrorPhoto(photo);
-            if (m) mirroredPhotos.push(m);
-          }
-          if (mirroredPhotos.length === 0) continue;
-
-          const mirroredSounds = [];
-          for (const sound of obs.sounds) {
-            const s = await mirror.mirrorSound(sound);
-            if (s) mirroredSounds.push(s);
-          }
-          const requireSound = pack.api_params?.sounds === 'true' || pack.api_params?.sounds === true;
-          if (requireSound && mirroredSounds.length === 0) continue;
-
-          const licenseCode = pickObservationLicenseCode({
-            photos: mirroredPhotos,
-            sounds: mirroredSounds,
-          });
-          if (!licenseCode) continue;
-
-          const taxon = obs.taxon || {};
-          upsertTaxonBasic.run(
-            obs.taxon_id,
-            taxon.name || `Taxon ${obs.taxon_id}`,
-            taxon.rank || 'species',
-            taxon.iconic_taxon_id || null,
-            encodeIdCsv(taxon.ancestor_ids || []),
-            '[]',
-            taxon.preferred_common_name || null,
-            taxon.wikipedia_url || null
-          );
-
-          upsertObs.run(
-            obs.id,
-            obs.taxon_id,
-            obs.uri,
-            obs.lat,
-            obs.lng,
-            encodeIdCsv(obs.place_ids),
-            obs.month,
-            obs.day,
-            mirroredSounds.length > 0 ? 1 : 0,
-            licenseCode,
-            JSON.stringify(mirroredPhotos),
-            JSON.stringify(mirroredSounds),
-            now
-          );
-        }
-
-        linkPackObs.run(pack.id, obs.id, obs.taxon_id);
-        touchedTaxonIds.add(obs.taxon_id);
-      }
-
-      if (touchedTaxonIds.size > 0) {
-        await enrichTaxaTrilingual(db, Array.from(touchedTaxonIds), {
-          fetcher,
-          taxonomyDb,
-          logger: console,
-        });
-      }
-
-      await computeConfusionEdgesForPack(db, pack.id, {
-        fetcher,
-        skipSimilarApi: args.skipSimilar,
-      });
-
-      refreshPackPreview(db, pack.id);
-    }
-
-    // Write summary metadata & compact database
+  const publishSnapshot = async ({ isCheckpoint = false } = {}) => {
     const totalObs = db.prepare('SELECT COUNT(*) AS c FROM observations').get().c;
     const totalTaxa = db.prepare('SELECT COUNT(*) AS c FROM taxa').get().c;
     const totalLinks = db.prepare('SELECT COUNT(*) AS c FROM pack_observations').get().c;
@@ -791,7 +745,6 @@ async function main() {
     insertMeta.run('observationsCount', String(totalObs));
     insertMeta.run('taxaCount', String(totalTaxa));
 
-    // Export previews map before closing
     const previewsMap = {};
     for (const row of db.prepare('SELECT pack_id, photos_json FROM pack_previews').all()) {
       try {
@@ -801,18 +754,30 @@ async function main() {
       }
     }
 
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
-    db.exec('PRAGMA journal_mode = DELETE;');
-    db.exec('VACUUM;');
-    db.exec('ANALYZE;');
-    db.close();
+    if (!r2 || args.dryRun) {
+      if (!isCheckpoint) {
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+        db.exec('PRAGMA journal_mode = DELETE;');
+        db.exec('VACUUM;');
+        db.exec('ANALYZE;');
+      }
+      return { totalObs, totalTaxa, totalLinks };
+    }
 
-    console.info(
-      `[harvester] Done: totalObs=${totalObs}, totalTaxa=${totalTaxa}, packLinks=${totalLinks}, iNatReqs=${fetcher.requestCount}, media=${JSON.stringify(mirror.stats)}`
-    );
+    const snapshotPath = isCheckpoint ? `${args.dbPath}.checkpoint.sqlite` : args.dbPath;
+    if (isCheckpoint) {
+      await fsp.unlink(snapshotPath).catch(() => {});
+      db.exec(`VACUUM INTO '${snapshotPath.replace(/'/g, "''")}'`);
+    } else {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      db.exec('PRAGMA journal_mode = DELETE;');
+      db.exec('VACUUM;');
+      db.exec('ANALYZE;');
+      db.close();
+    }
 
-    if (r2 && !args.dryRun) {
-      const rawBuffer = await fsp.readFile(args.dbPath);
+    try {
+      const rawBuffer = await fsp.readFile(snapshotPath);
       const uploaded = await r2.putGzipBuffer('snapshots/v1/corpus-v1.sqlite.gz', rawBuffer, {
         cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
       });
@@ -846,12 +811,159 @@ async function main() {
         softCapGb: args.softCapGb,
         softCapReached: mirror.softCapReached,
       };
+      existingManifest = manifest;
       await r2.putJson('snapshots/v1/manifest.json', manifest);
       console.info(
-        `[harvester] Uploaded corpus-v1.sqlite.gz (${(uploaded.bytes / 1024 / 1024).toFixed(2)} MB gz, sha256=${uploaded.rawSha256.slice(0, 12)})`
+        `[harvester] ${isCheckpoint ? 'Checkpoint' : 'Uploaded'} corpus-v1.sqlite.gz (${(uploaded.bytes / 1024 / 1024).toFixed(2)} MB gz, obs=${totalObs}, taxa=${totalTaxa}, sha256=${uploaded.rawSha256.slice(0, 12)})`
       );
+    } finally {
+      if (isCheckpoint) {
+        await fsp.unlink(snapshotPath).catch(() => {});
+      }
     }
+
+    return { totalObs, totalTaxa, totalLinks };
+  };
+
+  let dbClosed = false;
+  try {
+    let packsProcessed = 0;
+    for (const pack of selectedPacks) {
+      const existingIds = new Set(existingPackObsStmt.all(pack.id).map((r) => Number(r.obs_id)));
+      const effectiveMode = existingIds.size < 40 ? 'bootstrap' : args.mode;
+
+      const freshObs = await fetchPackObservations({
+        pack,
+        mode: effectiveMode,
+        growPerPack: args.growPerPack,
+        licenseMode: args.licenseMode,
+        fetcher,
+        existingObsIdsForPack: existingIds,
+        logger: console,
+      });
+
+      const requireSound = pack.api_params?.sounds === 'true' || pack.api_params?.sounds === true;
+      const toLinkExisting = [];
+      const toMirror = [];
+      for (const obs of freshObs) {
+        if (checkExistingObs.get(obs.id)) {
+          toLinkExisting.push(obs);
+        } else {
+          toMirror.push(obs);
+        }
+      }
+
+      // Parallelize WebP/audio mirroring across 6 concurrent workers (static CDN, zero iNat API pressure)
+      const mirroredEntries = await runWithConcurrency(toMirror, args.mediaConcurrency, async (obs) => {
+        const mirroredPhotos = [];
+        for (const photo of obs.photos) {
+          const m = await mirror.mirrorPhoto(photo);
+          if (m) mirroredPhotos.push(m);
+        }
+        if (mirroredPhotos.length === 0) return null;
+
+        const mirroredSounds = [];
+        for (const sound of obs.sounds) {
+          const s = await mirror.mirrorSound(sound);
+          if (s) mirroredSounds.push(s);
+        }
+        if (requireSound && mirroredSounds.length === 0) return null;
+
+        const licenseCode = pickObservationLicenseCode({
+          photos: mirroredPhotos,
+          sounds: mirroredSounds,
+        });
+        if (!licenseCode) return null;
+
+        return { obs, mirroredPhotos, mirroredSounds, licenseCode };
+      });
+
+      const touchedTaxonIds = new Set();
+      const now = Date.now();
+
+      db.exec('BEGIN TRANSACTION;');
+      for (const obs of toLinkExisting) {
+        linkPackObs.run(pack.id, obs.id, obs.taxon_id);
+        touchedTaxonIds.add(obs.taxon_id);
+      }
+      for (const entry of mirroredEntries) {
+        if (!entry) continue;
+        const { obs, mirroredPhotos, mirroredSounds, licenseCode } = entry;
+        const taxon = obs.taxon || {};
+        upsertTaxonBasic.run(
+          obs.taxon_id,
+          taxon.name || `Taxon ${obs.taxon_id}`,
+          taxon.rank || 'species',
+          taxon.iconic_taxon_id || null,
+          encodeIdCsv(taxon.ancestor_ids || []),
+          '[]',
+          taxon.preferred_common_name || null,
+          taxon.wikipedia_url || null
+        );
+
+        upsertObs.run(
+          obs.id,
+          obs.taxon_id,
+          obs.uri,
+          obs.lat,
+          obs.lng,
+          encodeIdCsv(obs.place_ids),
+          obs.month,
+          obs.day,
+          mirroredSounds.length > 0 ? 1 : 0,
+          licenseCode,
+          JSON.stringify(mirroredPhotos),
+          JSON.stringify(mirroredSounds),
+          now
+        );
+
+        linkPackObs.run(pack.id, obs.id, obs.taxon_id);
+        touchedTaxonIds.add(obs.taxon_id);
+      }
+      db.exec('COMMIT;');
+
+      if (touchedTaxonIds.size > 0) {
+        await enrichTaxaTrilingual(db, Array.from(touchedTaxonIds), {
+          fetcher,
+          taxonomyDb,
+          logger: console,
+        });
+      }
+
+      await computeConfusionEdgesForPack(db, pack.id, {
+        fetcher,
+        skipSimilarApi: args.skipSimilar,
+        maxSimilarPerPack: args.maxSimilarPerPack,
+      });
+
+      refreshPackPreview(db, pack.id);
+      packsProcessed += 1;
+
+      if (
+        r2 &&
+        !args.dryRun &&
+        args.checkpointEvery > 0 &&
+        packsProcessed < selectedPacks.length &&
+        packsProcessed % args.checkpointEvery === 0
+      ) {
+        await publishSnapshot({ isCheckpoint: true });
+      }
+    }
+
+    const summary = await publishSnapshot({ isCheckpoint: false });
+    if (r2 && !args.dryRun) dbClosed = true;
+
+    console.info(
+      `[harvester] Done: totalObs=${summary.totalObs}, totalTaxa=${summary.totalTaxa}, packLinks=${summary.totalLinks}, iNatReqs=${fetcher.requestCount}, media=${JSON.stringify(mirror.stats)}`
+    );
   } finally {
+    if (!dbClosed) {
+      try {
+        db.close();
+      } catch {
+        // ignore
+      }
+    }
     try {
       taxonomyDb?.close();
     } catch {
