@@ -1,7 +1,7 @@
 /**
  * Utilities pour le préchargement optimisé des images
  */
-import { getSizedImageUrl } from './imageUtils';
+import { getSizedImageUrl, isR2MediaUrl } from './imageUtils';
 
 const DEFAULT_PRELOAD_TIMEOUT_MS = 8000;
 const DEFAULT_PRELOAD_CONCURRENCY = 2;
@@ -36,6 +36,9 @@ export function preloadImage(url, { signal, timeoutMs = DEFAULT_PRELOAD_TIMEOUT_
   
   return new Promise((resolve, reject) => {
     const img = new Image();
+    if (isR2MediaUrl(optimizedUrl)) {
+      img.crossOrigin = 'anonymous';
+    }
     let settled = false;
     const cleanup = () => {
       clearTimeout(timeoutId);

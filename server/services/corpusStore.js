@@ -1,0 +1,558 @@
+// server/services/corpusStore.js
+// Read-only SQLite Living Biodiversity Lake reader (node:sqlite) synced from Cloudflare R2.
+// Serves all 44 official packs + corpus-first custom packs in <10ms with <10 MB RAM on Fly 256 MB.
+
+import fs from 'node:fs';
+import { promises as fsp } from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { config } from '../config/index.js';
+import { decodeIdCsv } from '../../shared/corpusSchema.js';
+import { syncTaxonomyIndexFromManifest } from './taxonomyIndex.js';
+
+const gunzip = promisify(zlib.gunzip);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(__dirname, '..', '..');
+
+const VALID_LOCALES = new Set(['fr', 'en', 'nl']);
+const PACK_SAMPLE_CACHE_MAX = 12;
+const PACK_SAMPLE_CACHE_TTL_MS = 10 * 60 * 1000; // Rotate sample window from full corpus every 10 min
+
+let dbInstance = null;
+let dbPathLoaded = null;
+let dbMeta = null;
+let lastManifestEtag = null;
+let previewsCache = new Map();
+let syncInFlight = null;
+const packSampleCache = new Map(); // `${packId}:${locale}` -> { pool, expiresAt }
+
+function resolveDbPath(target = config.corpusDbPath) {
+  if (path.isAbsolute(target)) return target;
+  return path.resolve(projectRoot, target);
+}
+
+function closeDbQuietly() {
+  if (dbInstance) {
+    try {
+      dbInstance.close();
+    } catch {
+      // ignore close errors
+    }
+    dbInstance = null;
+    dbPathLoaded = null;
+    dbMeta = null;
+  }
+  packSampleCache.clear();
+}
+
+export function closeCorpusStore() {
+  closeDbQuietly();
+  previewsCache.clear();
+  lastManifestEtag = null;
+}
+
+export function openCorpusStore(dbPath = resolveDbPath(), { logger } = {}) {
+  if (!fs.existsSync(dbPath)) {
+    return false;
+  }
+
+  closeDbQuietly();
+  try {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    db.exec('PRAGMA cache_size = -4000;'); // ~4 MB SQLite page cache ceiling
+    db.exec('PRAGMA temp_store = MEMORY;');
+
+    const metaRows = db.prepare('SELECT key, value FROM meta').all();
+    const meta = {};
+    for (const row of metaRows) {
+      meta[row.key] = row.value;
+    }
+
+    // Hydrate previews map directly from SQLite table
+    const nextPreviews = new Map();
+    const previewRows = db.prepare('SELECT pack_id, photos_json FROM pack_previews').all();
+    for (const row of previewRows) {
+      try {
+        const parsed = JSON.parse(row.photos_json);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          nextPreviews.set(row.pack_id, parsed);
+        }
+      } catch {
+        // skip malformed preview row
+      }
+    }
+
+    dbInstance = db;
+    dbPathLoaded = dbPath;
+    dbMeta = meta;
+    if (nextPreviews.size > 0) {
+      previewsCache = nextPreviews;
+    }
+
+    logger?.info?.(
+      {
+        dbPath,
+        observationsCount: Number(meta.observationsCount || 0),
+        taxaCount: Number(meta.taxaCount || 0),
+        previewsCount: previewsCache.size,
+      },
+      'Corpus SQLite store opened'
+    );
+    return true;
+  } catch (err) {
+    logger?.warn?.({ error: err?.message, dbPath }, 'Failed to open corpus SQLite store');
+    closeDbQuietly();
+    return false;
+  }
+}
+
+export function isCorpusStoreReady() {
+  return Boolean(dbInstance);
+}
+
+export function getCorpusStoreStatus() {
+  return {
+    ready: Boolean(dbInstance),
+    dbPath: dbPathLoaded,
+    observationsCount: Number(dbMeta?.observationsCount || 0),
+    taxaCount: Number(dbMeta?.taxaCount || 0),
+    builtAt: dbMeta?.builtAt || null,
+    previewsCount: previewsCache.size,
+  };
+}
+
+export function getCorpusPreviewForPack(packId) {
+  if (!packId) return null;
+  const photos = previewsCache.get(packId);
+  return Array.isArray(photos) && photos.length > 0 ? photos : null;
+}
+
+/**
+ * Fetch manifest.json from R2 (ETag-cached) and atomically sync corpus-v1.sqlite.gz,
+ * previews.json, and taxonomy-v1.sqlite.gz to /data.
+ */
+export async function syncFromR2Manifest({ logger, force = false } = {}) {
+  if (!config.corpusR2Enabled && !config.taxonomyDbEnabled && !force) {
+    return { corpusReady: Boolean(dbInstance), taxonomyReady: false };
+  }
+  if (syncInFlight) return syncInFlight;
+
+  syncInFlight = (async () => {
+    const targetPath = resolveDbPath();
+    const shaFile = `${targetPath}.sha256`;
+
+    // Instant boot from existing local disk copy if present
+    if (config.corpusR2Enabled && !dbInstance && fs.existsSync(targetPath)) {
+      openCorpusStore(targetPath, { logger });
+    }
+
+    const manifestUrl = `${config.snapshotsBaseUrl}/manifest.json`;
+    let manifest = null;
+    try {
+      const headers = { 'User-Agent': 'iNaturaQuizz-API/2.0' };
+      if (lastManifestEtag && !force) {
+        headers['If-None-Match'] = lastManifestEtag;
+      }
+      const res = await fetch(manifestUrl, { headers });
+      if (res.status === 304) {
+        return { corpusReady: Boolean(dbInstance), notModified: true };
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} fetching ${manifestUrl}`);
+      }
+      lastManifestEtag = res.headers.get('etag') || lastManifestEtag;
+      manifest = await res.json();
+    } catch (err) {
+      logger?.warn?.({ error: err?.message, manifestUrl }, 'Failed to fetch R2 manifest');
+      return { corpusReady: Boolean(dbInstance), error: err?.message };
+    }
+
+    // Sync previews.json quickly if available
+    if (config.corpusR2Enabled && manifest?.previews?.url) {
+      try {
+        const pRes = await fetch(manifest.previews.url, {
+          headers: { 'User-Agent': 'iNaturaQuizz-API/2.0' },
+        });
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          const packsObj = pData?.packs && typeof pData.packs === 'object' ? pData.packs : {};
+          const nextMap = new Map();
+          for (const [packId, photos] of Object.entries(packsObj)) {
+            if (Array.isArray(photos) && photos.length > 0) {
+              nextMap.set(packId, photos);
+            }
+          }
+          if (nextMap.size > 0) previewsCache = nextMap;
+        }
+      } catch (err) {
+        logger?.warn?.({ error: err?.message }, 'Failed to sync R2 previews.json');
+      }
+    }
+
+    // Sync corpus-v1.sqlite.gz if sha256 changed
+    if (config.corpusR2Enabled && manifest?.corpus?.url) {
+      const expectedSha = String(manifest.corpus.sha256 || '').trim();
+      let currentSha = '';
+      try {
+        currentSha = (await fsp.readFile(shaFile, 'utf8')).trim();
+      } catch {
+        currentSha = '';
+      }
+
+      if (!dbInstance || !expectedSha || currentSha !== expectedSha) {
+        const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+        try {
+          const res = await fetch(manifest.corpus.url, {
+            headers: { 'User-Agent': 'iNaturaQuizz-API/2.0' },
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status} fetching corpus DB`);
+          const gzBuffer = Buffer.from(await res.arrayBuffer());
+          const rawBuffer = await gunzip(gzBuffer);
+
+          if (expectedSha) {
+            const actualSha = crypto.createHash('sha256').update(rawBuffer).digest('hex');
+            if (actualSha !== expectedSha) {
+              throw new Error(`Corpus DB sha256 mismatch (expected ${expectedSha.slice(0, 12)}, got ${actualSha.slice(0, 12)})`);
+            }
+          }
+
+          await fsp.mkdir(path.dirname(targetPath), { recursive: true });
+          await fsp.writeFile(tmpPath, rawBuffer);
+          closeDbQuietly();
+          await fsp.rename(tmpPath, targetPath);
+          if (expectedSha) {
+            await fsp.writeFile(shaFile, expectedSha, 'utf8');
+          }
+          openCorpusStore(targetPath, { logger });
+        } catch (err) {
+          await fsp.unlink(tmpPath).catch(() => {});
+          logger?.warn?.({ error: err?.message, url: manifest.corpus.url }, 'Corpus DB sync from R2 failed');
+          if (!dbInstance && fs.existsSync(targetPath)) {
+            openCorpusStore(targetPath, { logger });
+          }
+        }
+      }
+    }
+
+    // Also sync taxonomy SQLite from the same manifest
+    const taxonomyReady = await syncTaxonomyIndexFromManifest(manifest, { logger, force });
+    return { corpusReady: Boolean(dbInstance), taxonomyReady };
+  })().finally(() => {
+    syncInFlight = null;
+  });
+
+  return syncInFlight;
+}
+
+function hydrateTaxonRow(row, locale) {
+  const effectiveLocale = VALID_LOCALES.has(locale) ? locale : 'fr';
+  const localizedName =
+    effectiveLocale === 'fr'
+      ? row.name_fr || row.name_en || null
+      : effectiveLocale === 'nl'
+        ? row.name_nl || row.name_en || null
+        : row.name_en || row.name_fr || null;
+
+  let ancestors = [];
+  try {
+    const parsedAnc = JSON.parse(row.ancestors_json || '[]');
+    if (Array.isArray(parsedAnc)) {
+      ancestors = parsedAnc.map((a) => ({
+        id: a.id,
+        name: a.name,
+        rank: a.rank,
+        preferred_common_name: a.names?.[effectiveLocale] || a.names?.en || null,
+      }));
+    }
+  } catch {
+    ancestors = [];
+  }
+
+  let defaultPhoto = null;
+  if (row.default_photo_json) {
+    try {
+      defaultPhoto = JSON.parse(row.default_photo_json);
+    } catch {
+      defaultPhoto = null;
+    }
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    preferred_common_name: localizedName,
+    common_name: localizedName,
+    english_common_name: row.name_en || null,
+    rank: row.rank || 'species',
+    iconic_taxon_id: row.iconic_taxon_id || null,
+    ancestor_ids: decodeIdCsv(row.ancestor_ids),
+    ancestors,
+    wikipedia_url: row.wikipedia_url || null,
+    url: `https://www.inaturalist.org/taxa/${row.id}`,
+    default_photo: defaultPhoto,
+  };
+}
+
+function hydrateObservationRow(row, taxonObj) {
+  let photos = [];
+  let sounds = [];
+  try {
+    photos = JSON.parse(row.photos_json || '[]');
+  } catch {
+    photos = [];
+  }
+  try {
+    sounds = JSON.parse(row.sounds_json || '[]');
+  } catch {
+    sounds = [];
+  }
+  if (!Array.isArray(photos) || photos.length === 0) return null;
+
+  return {
+    id: row.id,
+    uri: row.uri || `https://www.inaturalist.org/observations/${row.id}`,
+    photos,
+    sounds: Array.isArray(sounds) ? sounds : [],
+    observedMonthDay: row.month && row.day ? { month: row.month, day: row.day } : null,
+    taxon: taxonObj,
+  };
+}
+
+function buildHydratedPoolFromRows(db, obsRows, { locale = 'fr', source = 'r2-corpus' }) {
+  if (!Array.isArray(obsRows) || obsRows.length === 0) return null;
+
+  const uniqueTaxonIds = Array.from(new Set(obsRows.map((r) => Number(r.taxon_id)).filter(Boolean)));
+  if (uniqueTaxonIds.length === 0) return null;
+
+  const placeholders = uniqueTaxonIds.map(() => '?').join(',');
+  const taxonRows = db
+    .prepare(
+      `SELECT id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json
+       FROM taxa WHERE id IN (${placeholders})`
+    )
+    .all(...uniqueTaxonIds);
+
+  const taxaById = new Map();
+  for (const row of taxonRows) {
+    taxaById.set(String(row.id), hydrateTaxonRow(row, locale));
+  }
+
+  const byTaxon = new Map();
+  let observationCount = 0;
+
+  for (const row of obsRows) {
+    const tidStr = String(row.taxon_id);
+    const taxonObj = taxaById.get(tidStr);
+    if (!taxonObj) continue;
+    const obs = hydrateObservationRow(row, taxonObj);
+    if (!obs) continue;
+    if (!byTaxon.has(tidStr)) byTaxon.set(tidStr, []);
+    byTaxon.get(tidStr).push(obs);
+    observationCount += 1;
+  }
+
+  const taxonList = Array.from(byTaxon.keys());
+  if (taxonList.length === 0) return null;
+  const taxonSet = new Set(taxonList);
+
+  // Hydrate pre-computed confusion edges restricted to taxa present in this pool
+  const confusionMap = new Map();
+  const edgeRows = db
+    .prepare(
+      `SELECT target_taxon_id, candidate_taxon_id, score, closeness, source
+       FROM confusion_edges
+       WHERE target_taxon_id IN (${placeholders})
+       ORDER BY target_taxon_id, score DESC`
+    )
+    .all(...uniqueTaxonIds);
+
+  for (const edge of edgeRows) {
+    const targetStr = String(edge.target_taxon_id);
+    const candStr = String(edge.candidate_taxon_id);
+    if (!taxonSet.has(targetStr) || !taxonSet.has(candStr) || targetStr === candStr) continue;
+    if (!confusionMap.has(targetStr)) confusionMap.set(targetStr, []);
+    const list = confusionMap.get(targetStr);
+    if (list.length < 15) {
+      list.push({
+        tid: candStr,
+        score: edge.score,
+        closeness: edge.closeness,
+        source: edge.source,
+      });
+    }
+  }
+
+  const now = Date.now();
+  return {
+    timestamp: now,
+    version: now,
+    byTaxon,
+    taxonList,
+    taxonSet,
+    taxaById,
+    observationCount,
+    confusionMap: confusionMap.size > 0 ? confusionMap : null,
+    source,
+  };
+}
+
+/**
+ * Sample a diverse, balanced pool for an official pack from corpus-v1.sqlite (<5 ms, 0 iNat calls).
+ */
+export function samplePackPoolFromCorpus(packId, { locale = 'fr', maxObs = 240, bypassCache = false } = {}) {
+  if (!dbInstance || !packId) return null;
+
+  const effectiveLocale = VALID_LOCALES.has(locale) ? locale : 'fr';
+  const cacheKey = `${packId}:${effectiveLocale}`;
+  const now = Date.now();
+
+  if (!bypassCache) {
+    const cached = packSampleCache.get(cacheKey);
+    if (cached && now < cached.expiresAt) {
+      // LRU refresh
+      packSampleCache.delete(cacheKey);
+      packSampleCache.set(cacheKey, cached);
+      return cached.pool;
+    }
+  }
+
+  // Pull up to maxObs balanced across distinct species (randomized ordering so repeat sessions stay fresh)
+  const rows = dbInstance
+    .prepare(
+      `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
+       FROM pack_observations po
+       JOIN observations o ON o.id = po.obs_id
+       WHERE po.pack_id = ?
+       ORDER BY RANDOM()
+       LIMIT ?`
+    )
+    .all(packId, maxObs);
+
+  const pool = buildHydratedPoolFromRows(dbInstance, rows, {
+    locale: effectiveLocale,
+    source: 'r2-corpus',
+  });
+  if (!pool) return null;
+
+  if (!bypassCache) {
+    packSampleCache.set(cacheKey, { pool, expiresAt: now + PACK_SAMPLE_CACHE_TTL_MS });
+    while (packSampleCache.size > PACK_SAMPLE_CACHE_MAX) {
+      const oldestKey = packSampleCache.keys().next().value;
+      packSampleCache.delete(oldestKey);
+    }
+  }
+
+  return pool;
+}
+
+/**
+ * Corpus-first query for custom packs (taxon ancestry + bbox/place + month/day + sound).
+ * Returns a hydrated pool if corpus coverage meets configured thresholds, otherwise null (fallback to iNat live).
+ */
+export function queryCustomPoolFromCorpus({
+  taxonIds = [],
+  excludeTaxa = [],
+  placeIds = [],
+  bbox = null,
+  monthDayFilter = null,
+  requireSound = false,
+  locale = 'fr',
+  minObs = config.customCorpusMinObs,
+  minTaxa = config.customCorpusMinTaxa,
+  maxObs = 240,
+} = {}) {
+  if (!dbInstance) return null;
+
+  const where = [];
+  const bind = [];
+
+  const cleanTaxa = taxonIds.map((id) => Number.parseInt(String(id), 10)).filter((n) => Number.isFinite(n) && n > 0);
+  if (cleanTaxa.length > 0) {
+    const clauses = cleanTaxa.map(() => '(o.taxon_id = ? OR t.ancestor_ids LIKE ?)');
+    where.push(`(${clauses.join(' OR ')})`);
+    for (const id of cleanTaxa) {
+      bind.push(id, `%,${id},%`);
+    }
+  }
+
+  const cleanExclude = excludeTaxa
+    .map((id) => Number.parseInt(String(id), 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (cleanExclude.length > 0) {
+    for (const id of cleanExclude) {
+      where.push('(o.taxon_id != ? AND t.ancestor_ids NOT LIKE ?)');
+      bind.push(id, `%,${id},%`);
+    }
+  }
+
+  const cleanPlaces = placeIds
+    .map((id) => Number.parseInt(String(id), 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (cleanPlaces.length > 0) {
+    const clauses = cleanPlaces.map(() => 'o.place_ids LIKE ?');
+    where.push(`(${clauses.join(' OR ')})`);
+    for (const pid of cleanPlaces) {
+      bind.push(`%,${pid},%`);
+    }
+  }
+
+  if (
+    bbox &&
+    Number.isFinite(Number(bbox.swlat)) &&
+    Number.isFinite(Number(bbox.nelat)) &&
+    Number.isFinite(Number(bbox.swlng)) &&
+    Number.isFinite(Number(bbox.nelng))
+  ) {
+    where.push('o.lat BETWEEN ? AND ? AND o.lng BETWEEN ? AND ?');
+    bind.push(Number(bbox.swlat), Number(bbox.nelat), Number(bbox.swlng), Number(bbox.nelng));
+  }
+
+  if (requireSound) {
+    where.push('o.has_sound = 1');
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const queryLimit = monthDayFilter ? maxObs * 3 : maxObs;
+
+  const rows = dbInstance
+    .prepare(
+      `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
+       FROM observations o
+       JOIN taxa t ON t.id = o.taxon_id
+       ${whereSql}
+       ORDER BY RANDOM()
+       LIMIT ?`
+    )
+    .all(...bind, queryLimit);
+
+  const filteredRows = monthDayFilter?.predicate
+    ? rows
+        .filter((r) => r.month && r.day && monthDayFilter.predicate({ month: r.month, day: r.day }))
+        .slice(0, maxObs)
+    : rows;
+
+  if (filteredRows.length < minObs) return null;
+
+  const distinctTaxaCount = new Set(filteredRows.map((r) => r.taxon_id)).size;
+  if (distinctTaxaCount < minTaxa) return null;
+
+  return buildHydratedPoolFromRows(dbInstance, filteredRows, {
+    locale,
+    source: 'r2-corpus-custom',
+  });
+}
+
+export default {
+  openCorpusStore,
+  closeCorpusStore,
+  isCorpusStoreReady,
+  getCorpusStoreStatus,
+  getCorpusPreviewForPack,
+  syncFromR2Manifest,
+  samplePackPoolFromCorpus,
+  queryCustomPoolFromCorpus,
+};

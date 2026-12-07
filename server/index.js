@@ -6,6 +6,7 @@ import { config } from './config/index.js';
 import { warmDefaultObservationPool, warmPackPools } from './services/warmup.js';
 import { hydrateQuestionCacheFromDisk } from './services/observationPoolStore.js';
 import { hydratePackPreviewsFromDisk } from './routes/pack-preview.js';
+import { syncFromR2Manifest } from './services/corpusStore.js';
 
 const { app, logger } = createApp();
 
@@ -27,7 +28,17 @@ if (config.nodeEnv !== 'test') {
     hydratePackPreviewsFromDisk({ logger }).catch((err) => {
       logger.warn({ error: err?.message }, 'Pack preview disk hydration failed');
     }),
+    syncFromR2Manifest({ logger }).catch((err) => {
+      logger.warn({ error: err?.message }, 'Initial R2 manifest sync failed');
+    }),
   ]);
+
+  if (config.corpusR2Enabled || config.taxonomyDbEnabled) {
+    const manifestTimer = setInterval(() => {
+      void syncFromR2Manifest({ logger });
+    }, config.manifestRefreshMs);
+    if (typeof manifestTimer.unref === 'function') manifestTimer.unref();
+  }
 
   if (config.enableStartupWarmup) {
     let warmupInFlight = false;

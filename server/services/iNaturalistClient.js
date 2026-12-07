@@ -16,7 +16,7 @@ const {
 } = config;
 
 // Circuit breaker pour protéger contre les défaillances de l'API iNaturalist
-const inatCircuitBreaker = new CircuitBreaker({
+export const inatCircuitBreaker = new CircuitBreaker({
   failureThreshold: inatCircuitFailureThreshold,
   cooldownMs: inatCircuitCooldownMs,
   halfOpenMax: inatCircuitHalfOpenMax,

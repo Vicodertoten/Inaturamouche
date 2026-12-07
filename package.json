@@ -14,6 +14,8 @@
     "packs:resolve:taxa": "node scripts/resolve-taxa.mjs",
     "packs:validate:taxa-health": "node scripts/validate-taxa-health.mjs",
     "packs:build:list-json": "node scripts/build-list-pack-json.mjs",
+    "corpus:harvest": "node scripts/r2/harvestCorpus.mjs",
+    "taxonomy:build": "node scripts/r2/buildTaxonomyDb.mjs",
     "ci": "npm run lint:server && npm run check:i18n && npm run test:unit && npm run test:integration && npm --prefix client run test:ci",
     "lint": "npm --prefix client run lint",
     "lint:server": "npm --prefix client exec eslint -- --config eslint.server.cjs \"server/**/*.js\" \"scripts/**/*.js\"",
@@ -43,6 +45,8 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10"
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "nodemon": "^3.1.10",
+    "sharp": "^0.35.6"
   }
 }

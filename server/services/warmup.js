@@ -7,6 +7,7 @@ import { questionCache } from '../cache/questionCache.js';
 import { getObservationPool } from './observationPool.js';
 import { findPackById } from '../packs/index.js';
 import { getWarmupPackIds } from './catalogService.js';
+import { syncFromR2Manifest, isCorpusStoreReady, samplePackPoolFromCorpus } from './corpusStore.js';
 
 const DEFAULT_LOCALE = 'fr';
 const WARMUP_MAX_PAGES = 1;
@@ -57,6 +58,14 @@ function isFreshInCache(cacheKey) {
  * This is a best-effort background task and must not throw.
  */
 export async function warmDefaultObservationPool({ logger } = {}) {
+  if (config.corpusR2Enabled || config.taxonomyDbEnabled) {
+    await syncFromR2Manifest({ logger });
+    if (config.corpusR2Enabled && isCorpusStoreReady()) {
+      logger?.info?.('Warmup default pool served by R2 SQLite corpus (0 iNat calls)');
+      return;
+    }
+  }
+
   const params = buildWarmupPoolParams(null, { locale: DEFAULT_LOCALE });
   const cacheKey = buildCacheKey(params);
 
@@ -99,6 +108,11 @@ export async function warmPackPools({ logger } = {}) {
   for (const [index, packId] of packIds.entries()) {
     const pack = findPackById(packId);
     if (!pack) continue;
+
+    if (config.corpusR2Enabled && isCorpusStoreReady()) {
+      samplePackPoolFromCorpus(packId, { locale: DEFAULT_LOCALE });
+      continue;
+    }
 
     const params = buildWarmupPoolParams(pack, { locale: DEFAULT_LOCALE });
     const cacheKey = buildCacheKey(params);

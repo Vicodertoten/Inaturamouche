@@ -202,8 +202,9 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
     }
     const monthDayFilter = hasSeed ? null : buildMonthDayFilter(d1, d2);
 
+    let selectedPack = null;
     if (pack_id) {
-      const selectedPack = findPackById(pack_id);
+      selectedPack = findPackById(pack_id);
       if (!selectedPack) {
         return sendError(req, res, {
           status: 400,
@@ -276,6 +277,42 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
       'Session persistence'
     );
 
+    const isCustomPack = Boolean(
+      !selectedPack ||
+        selectedPack.type === 'custom' ||
+        monthDayFilter ||
+        geo.mode !== 'global' ||
+        taxon_ids ||
+        include_taxa ||
+        exclude_taxa
+    );
+
+    const parseIdList = (val) => {
+      if (!val) return [];
+      const arr = Array.isArray(val) ? val : String(val).split(',');
+      return arr.map((item) => String(item).trim()).filter(Boolean);
+    };
+
+    const customQuery =
+      isCustomPack && !hasSeed
+        ? {
+            taxonIds: parseIdList(params.taxon_id),
+            excludeTaxa: parseIdList(params.without_taxon_id),
+            placeIds: parseIdList(params.place_id),
+            bbox:
+              params.swlat !== undefined && params.nelat !== undefined
+                ? {
+                    swlat: params.swlat,
+                    nelat: params.nelat,
+                    swlng: params.swlng,
+                    nelng: params.nelng,
+                  }
+                : null,
+            monthDayFilter,
+            requireSound: includeSounds,
+          }
+        : null;
+
     const queueKey = `${cacheKey}|${clientKey || 'anon'}|${gameMode}`;
     const clientQuestionIndex = hasSeed && Number.isInteger(question_index) ? question_index : undefined;
     const context = {
@@ -292,6 +329,9 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
       poolRng,
       seed: hasSeed ? normalizedSeed : '',
       clientQuestionIndex,
+      pack: selectedPack,
+      isCustomPack,
+      customQuery,
     };
 
     // For seeded games (daily challenge), bypass the shared queue entirely:

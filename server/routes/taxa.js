@@ -4,6 +4,8 @@
 import { Router } from 'express';
 import { buildCacheKey } from '../../lib/quiz-utils.js';
 import { fetchInatJSON, getFullTaxaDetails } from '../services/iNaturalistClient.js';
+import { isTaxonomyIndexReady, searchTaxaLocal } from '../services/taxonomyIndex.js';
+import { inatBudget } from '../services/inatBudget.js';
 import { autocompleteCache } from '../cache/autocompleteCache.js';
 import taxonDetailsCache from '../cache/taxonDetailsCache.js';
 import { proxyLimiter } from '../middleware/rateLimiter.js';
@@ -19,6 +21,23 @@ router.get('/api/taxa/autocomplete', proxyLimiter, validate(autocompleteSchema),
     const { q, rank, locale = 'fr', name_format = 'vernacular' } = req.valid;
     autocompleteCache.prune();
     const trimmedQuery = String(q).trim();
+
+    // Fast path: local DwC-A SQLite index (<2 ms, 0 iNat API calls)
+    let localResults = null;
+    if (isTaxonomyIndexReady()) {
+      localResults = searchTaxaLocal({
+        q: trimmedQuery,
+        rank: rank || null,
+        locale,
+        nameFormat: name_format,
+        limit: 10,
+      });
+      if (Array.isArray(localResults) && (localResults.length >= 3 || !inatBudget.isCircuitHealthy())) {
+        res.set('X-Taxonomy-Source', 'local-sqlite');
+        return res.json(localResults);
+      }
+    }
+
     const cacheKey = buildCacheKey({
       q: trimmedQuery.toLowerCase(),
       rank,
@@ -31,14 +50,16 @@ router.get('/api/taxa/autocomplete', proxyLimiter, validate(autocompleteSchema),
         const params = { q: trimmedQuery, is_active: true, per_page: 10, locale };
         if (rank) params.rank = rank;
 
+        const startedAt = Date.now();
         const response = await fetchInatJSON('https://api.inaturalist.org/v1/taxa/autocomplete', params, {
           logger: req.log,
           requestId: req.id,
           label: 'taxa-autocomplete',
         });
+        inatBudget.recordLatency(Date.now() - startedAt);
         const initial = Array.isArray(response.results) ? response.results : [];
         if (initial.length === 0) {
-          return [];
+          return Array.isArray(localResults) ? localResults : [];
         }
 
         return initial.map((t) => {
@@ -62,6 +83,7 @@ router.get('/api/taxa/autocomplete', proxyLimiter, validate(autocompleteSchema),
         onError: (err) => req.log?.warn({ requestId: req.id, error: err.message }, 'taxa autocomplete refresh failed'),
       }
     );
+    res.set('X-Taxonomy-Source', 'inat-live');
     res.json(out);
   } catch (err) {
     req.log?.error({ err, requestId: req.id }, 'Unhandled autocomplete error');

@@ -51,16 +51,18 @@ export function createApp() {
         useDefaults: true,
         directives: {
           'default-src': ["'self'"],
-          'connect-src': ["'self'", 'https://api.inaturalist.org', 'https://*.wikipedia.org', 'https://generativelanguage.googleapis.com', 'https://cloudflareinsights.com'],
+          'connect-src': ["'self'", 'https://media.inaturaquizz.com', 'https://api.inaturalist.org', 'https://*.wikipedia.org', 'https://generativelanguage.googleapis.com', 'https://cloudflareinsights.com'],
           'img-src': [
             "'self'",
             'data:',
             'https:',
+            'https://media.inaturaquizz.com',
             'https://static.inaturalist.org',
             'https://inaturalist-open-data.s3.amazonaws.com',
           ],
           'media-src': [
             "'self'",
+            'https://media.inaturaquizz.com',
             'https://static.inaturalist.org',
             'https://inaturalist-open-data.s3.amazonaws.com',
           ],

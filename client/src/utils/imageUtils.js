@@ -1,10 +1,21 @@
 // Utility functions for handling image URLs
 
 const INAT_SIZE_TOKEN_RE = /(square|small|medium|large|original)(?=(?:\.[^/?#]+)?(?:[?#]|$))/i;
+const R2_MEDIA_HOST_RE = /^https:\/\/media\.inaturaquizz\.com\//i;
+const R2_PHOTO_VARIANT_RE = /(\/media\/photos\/[^/?#]+\/)(medium|large)(\.webp)(?=[?#]|$)/i;
 
-// Replace iNaturalist size token in URL to request different sizes
+export function isR2MediaUrl(url) {
+  return typeof url === 'string' && R2_MEDIA_HOST_RE.test(url);
+}
+
+// Replace iNaturalist or R2 media size token in URL to request different sizes
 export function getSizedImageUrl(url, size) {
   if (!url) return url;
+  if (R2_PHOTO_VARIANT_RE.test(url)) {
+    const normalizedSize = String(size || '').toLowerCase();
+    const r2Variant = normalizedSize === 'large' || normalizedSize === 'original' ? 'large' : 'medium';
+    return url.replace(R2_PHOTO_VARIANT_RE, `$1${r2Variant}$3`);
+  }
   if (!INAT_SIZE_TOKEN_RE.test(url)) return url;
   return url.replace(INAT_SIZE_TOKEN_RE, size);
 }

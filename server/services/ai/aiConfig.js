@@ -230,6 +230,7 @@ export const DATA_SOURCES = {
 
 export const IMAGE_FETCH_SECURITY = {
   allowedHosts: [
+    'media.inaturaquizz.com',
     'static.inaturalist.org',
     'www.inaturalist.org',
     'inaturalist-open-data.s3.amazonaws.com',

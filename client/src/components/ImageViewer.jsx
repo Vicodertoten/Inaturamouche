@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import './ImageViewer.css';
-import { getSizedImageUrl } from '../utils/imageUtils';
+import { getSizedImageUrl, isR2MediaUrl } from '../utils/imageUtils';
 import { useLanguage } from '../context/LanguageContext.jsx';
 
 const supportsLazyLoading =
@@ -163,6 +163,7 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
             loading={supportsLazyLoading ? 'lazy' : undefined}
             className={`image-lqip ${isLowResLoaded ? 'is-ready' : ''} ${isHighResLoaded ? 'is-hidden' : ''}`}
             src={lowResUrl}
+            crossOrigin={isR2MediaUrl(lowResUrl) ? 'anonymous' : undefined}
             key={`lqip-${currentIndex}`}
             onLoad={() => setIsLowResLoaded(true)}
             alt=""
@@ -174,6 +175,7 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
             fetchPriority="high"
             className={`image-main ${isHighResLoaded ? 'is-loaded' : ''}`}
             src={activeMainUrl}
+            crossOrigin={isR2MediaUrl(activeMainUrl) ? 'anonymous' : undefined}
             alt={alt}
             onLoad={handleImageLoad}
             key={mediumUrl || `main-${currentIndex}`}

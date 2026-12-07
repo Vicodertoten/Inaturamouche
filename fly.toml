@@ -18,6 +18,14 @@ primary_region = 'cdg'
   PACK_PREVIEW_STORE_FILE = '/data/pack-previews.json'
   METRICS_STORE_FILE = '/data/metrics-store.json'
   REPORTS_STORE_FILE = '/data/reports-store.json'
+  CORPUS_DB_PATH = '/data/corpus-v1.sqlite'
+  TAXONOMY_DB_PATH = '/data/taxonomy-v1.sqlite'
+  SNAPSHOTS_BASE_URL = 'https://media.inaturaquizz.com/snapshots/v1'
+  MEDIA_BASE_URL = 'https://media.inaturaquizz.com'
+  CORPUS_R2_ENABLED = 'false'
+  TAXONOMY_DB_ENABLED = 'false'
+  LIVE_DRIP_ENABLED = 'true'
+  INAT_BUDGET_RPM = '18'
 
 [http_service]
   internal_port = 8080

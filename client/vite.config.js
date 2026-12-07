@@ -97,7 +97,26 @@ export default defineConfig({
               cacheName: "api-no-cache",
             },
           },
-          // 4) Images iNaturalist : CacheFirst avec TTL
+          // 4) Médias CC miroités sur Cloudflare R2 : CacheFirst CORS (non-opaque 200)
+          {
+            urlPattern: /^https:\/\/media\.inaturaquizz\.com\/media\/photos\//,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "r2-photos",
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 600, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/media\.inaturaquizz\.com\/media\/sounds\//,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "r2-sounds",
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          // 5) Images iNaturalist (fallback custom / live drip) : CacheFirst avec TTL
           {
             urlPattern: /^https:\/\/static\.inaturalist\.org\/photos\//,
             handler: "CacheFirst",

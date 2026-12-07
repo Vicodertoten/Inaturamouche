@@ -280,6 +280,49 @@ export const config = {
   inatCircuitFailureThreshold: 3,
   inatCircuitCooldownMs: 15000,
   inatCircuitHalfOpenMax: 1,
+
+  // Phase 2: Living Biodiversity Lake (R2 SQLite corpus + DwC-A taxonomy + Budget Governor)
+  corpusR2Enabled: parseBoolean(process.env.CORPUS_R2_ENABLED, false),
+  taxonomyDbEnabled: parseBoolean(process.env.TAXONOMY_DB_ENABLED, false),
+  snapshotsBaseUrl: String(
+    process.env.SNAPSHOTS_BASE_URL || 'https://media.inaturaquizz.com/snapshots/v1'
+  ).replace(/\/+$/, ''),
+  mediaBaseUrl: String(
+    process.env.MEDIA_BASE_URL || 'https://media.inaturaquizz.com'
+  ).replace(/\/+$/, ''),
+  corpusDbPath: process.env.CORPUS_DB_PATH || 'server/data/corpus-v1.sqlite',
+  taxonomyDbPath: process.env.TAXONOMY_DB_PATH || 'server/data/taxonomy-v1.sqlite',
+  manifestRefreshMs: parseIntWithFallback(process.env.MANIFEST_REFRESH_MS, 30 * 60 * 1000, {
+    min: 60 * 1000,
+    max: 24 * 60 * 60 * 1000,
+  }),
+  inatBudgetRpm: parseIntWithFallback(process.env.INAT_BUDGET_RPM, 18, { min: 4, max: 120 }),
+  inatBudgetBurst: parseIntWithFallback(process.env.INAT_BUDGET_BURST, 6, { min: 1, max: 30 }),
+  liveDripEnabled: parseBoolean(process.env.LIVE_DRIP_ENABLED, true),
+  liveDripMixRatio: parseFloatWithFallback(process.env.LIVE_DRIP_MIX_RATIO, 0.15, {
+    min: 0,
+    max: 0.5,
+  }),
+  liveDripCooldownMs: parseIntWithFallback(process.env.LIVE_DRIP_COOLDOWN_MS, 5 * 60 * 1000, {
+    min: 10 * 1000,
+    max: 60 * 60 * 1000,
+  }),
+  liveDripTtlMs: parseIntWithFallback(process.env.LIVE_DRIP_TTL_MS, 20 * 60 * 1000, {
+    min: 60 * 1000,
+    max: 4 * 60 * 60 * 1000,
+  }),
+  customCorpusMinObs: parseIntWithFallback(process.env.CUSTOM_CORPUS_MIN_OBS, 40, {
+    min: 4,
+    max: 500,
+  }),
+  customCorpusMinTaxa: parseIntWithFallback(process.env.CUSTOM_CORPUS_MIN_TAXA, 10, {
+    min: 4,
+    max: 100,
+  }),
+  r2MediaSoftCapGb: parseFloatWithFallback(process.env.R2_MEDIA_SOFT_CAP_GB, 45, {
+    min: 1,
+    max: 500,
+  }),
 };
 
 /**

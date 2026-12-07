@@ -8,6 +8,7 @@ import { Router } from 'express';
 import { config, getMediaLicenseParams } from '../config/index.js';
 import { findPackById } from '../packs/index.js';
 import { fetchInatJSON } from '../services/iNaturalistClient.js';
+import { getCorpusPreviewForPack } from '../services/corpusStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
@@ -292,6 +293,14 @@ async function resolvePackPreview(id, { logger, requestId } = {}) {
   const pack = findPackById(id);
   if (!pack || pack.type === 'custom') {
     return { photos: [], state: 'EMPTY' };
+  }
+
+  // Fast path: R2 corpus previews (<1 ms, 0 iNat API calls)
+  if (config.corpusR2Enabled) {
+    const corpusPhotos = getCorpusPreviewForPack(id);
+    if (corpusPhotos && corpusPhotos.length > 0) {
+      return { photos: corpusPhotos.slice(0, MAX_PHOTOS), state: 'HIT' };
+    }
   }
 
   const cached = previewCache.get(id);

@@ -262,7 +262,8 @@ export function usePackPreviews() {
   const getPhotos = useCallback((packId) => previews[packId] ?? null, [previews]);
 
   /**
-   * Fetch preview photos for a saved custom pack directly from iNaturalist.
+   * Fetch preview photos for a saved custom pack via the cached backend /api/taxa proxy
+   * (zero direct browser calls to api.inaturalist.org).
    */
   const loadSavedPackPreview = useCallback((savedPackId, taxaIds) => {
     if (!savedPackId || !Array.isArray(taxaIds) || taxaIds.length === 0) return;
@@ -275,14 +276,15 @@ export function usePackPreviews() {
     metaRef.current.set(savedPackId, { state: 'loading', attempts: 0, nextRetryAt: 0 });
     const ids = taxaIds.slice(0, 4).join(',');
 
-    fetch(`https://api.inaturalist.org/v1/taxa/${ids}`)
+    fetch(`${API_BASE_URL}/api/taxa?ids=${encodeURIComponent(ids)}`)
       .then((res) => {
-        if (!res.ok) throw new Error(`iNat taxa API ${res.status}`);
+        if (!res.ok) throw new Error(`Backend taxa API ${res.status}`);
         return res.json();
       })
       .then((data) => {
         if (!mountedRef.current) return;
-        const photos = (data.results || [])
+        const taxaList = Array.isArray(data) ? data : (data?.results || []);
+        const photos = taxaList
           .map(mapTaxonToPhoto)
           .filter(Boolean)
           .slice(0, 4);

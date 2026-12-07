@@ -5,6 +5,12 @@ import { performance } from 'node:perf_hooks';
 import { createSeededRandom, shuffleFisherYates } from '../../lib/quiz-utils.js';
 import { getObservationPool } from './observationPool.js';
 import {
+  isCorpusStoreReady,
+  samplePackPoolFromCorpus,
+  queryCustomPoolFromCorpus,
+} from './corpusStore.js';
+import { maybeTriggerLiveDrip, pickLiveDripObservation } from './liveDripService.js';
+import {
   createSelectionState,
   getSelectionStateForClient,
   rememberObservation,
@@ -270,6 +276,9 @@ export async function buildQuizQuestion({
   poolRng,
   seed,
   clientQuestionIndex,
+  pack = null,
+  isCustomPack = false,
+  customQuery = null,
 }) {
   const marks = {};
   marks.start = performance.now();
@@ -282,16 +291,52 @@ export async function buildQuizQuestion({
     ? { skipTotalProbe: true, maxPagesOverride: 1 }
     : { skipTotalProbe: true, maxPagesOverride: 2 };
 
-  const { pool: cacheEntry, pagesFetched, poolObs, poolTaxa } = await getObservationPool({
-    cacheKey,
-    params,
-    monthDayFilter,
-    logger,
-    requestId,
-    rng: poolRng,
-    seed: hasSeed ? seed : undefined,
-    ...poolFetchConfig,
-  });
+  let cacheEntry = null;
+  let pagesFetched = 0;
+  let poolObs = 0;
+  let poolTaxa = 0;
+  let poolSource = isCustomPack ? 'inat-live-custom' : 'inat-live';
+
+  // Phase 2: Living Biodiversity Lake (R2 read-only SQLite corpus-first)
+  if (config.corpusR2Enabled && isCorpusStoreReady() && !hasSeed) {
+    if (pack?.id && !isCustomPack) {
+      const corpusPool = samplePackPoolFromCorpus(pack.id, { locale });
+      if (corpusPool && corpusPool.taxonList.length >= config.quizChoices) {
+        cacheEntry = corpusPool;
+        poolObs = corpusPool.observationCount;
+        poolTaxa = corpusPool.taxonList.length;
+        poolSource = 'r2-corpus';
+        if (pack.type === 'dynamic') {
+          maybeTriggerLiveDrip(pack, { locale, logger, requestId });
+        }
+      }
+    } else if (customQuery) {
+      const customPool = queryCustomPoolFromCorpus({ ...customQuery, locale });
+      if (customPool && customPool.taxonList.length >= config.quizChoices) {
+        cacheEntry = customPool;
+        poolObs = customPool.observationCount;
+        poolTaxa = customPool.taxonList.length;
+        poolSource = 'r2-corpus-custom';
+      }
+    }
+  }
+
+  if (!cacheEntry) {
+    const liveResult = await getObservationPool({
+      cacheKey,
+      params,
+      monthDayFilter,
+      logger,
+      requestId,
+      rng: poolRng,
+      seed: hasSeed ? seed : undefined,
+      ...poolFetchConfig,
+    });
+    cacheEntry = liveResult.pool;
+    pagesFetched = liveResult.pagesFetched;
+    poolObs = liveResult.poolObs;
+    poolTaxa = liveResult.poolTaxa;
+  }
 
   marks.fetchedObs = performance.now();
   marks.builtIndex = marks.fetchedObs;
@@ -379,7 +424,24 @@ export async function buildQuizQuestion({
   );
 
   const selectionMode = initialSelectionMode;
-  let targetObservation = pickObservationForTaxon(cacheEntry, selectionState, targetTaxonId, { allowSeen: false }, questionRng);
+  let targetObservation = null;
+  if (poolSource === 'r2-corpus' && pack?.type === 'dynamic' && pack?.id) {
+    const seenObsIds = new Set(
+      (selectionState?.recentObservations || []).map((id) => String(id))
+    );
+    const dripObs = pickLiveDripObservation(pack.id, {
+      targetTaxonId,
+      seenObsIds,
+      rng: questionRng,
+    });
+    if (dripObs) {
+      targetObservation = dripObs;
+      poolSource = 'r2-corpus+drip';
+    }
+  }
+  if (!targetObservation) {
+    targetObservation = pickObservationForTaxon(cacheEntry, selectionState, targetTaxonId, { allowSeen: false }, questionRng);
+  }
   if (!targetObservation) {
     targetObservation = pickObservationForTaxon(cacheEntry, selectionState, targetTaxonId, { allowSeen: true }, questionRng);
   }
@@ -456,28 +518,40 @@ export async function buildQuizQuestion({
       fallbackDetails.set(String(lure.taxonId), lure.obs?.taxon || {});
     }
 
-    const choiceTaxaDetails = await getFullTaxaDetails(
-      choiceIdsInOrder,
-      locale,
-      {
-        logger,
-        requestId,
-        fallbackDetails,
-        // Always allow partial for quiz choices: observation taxa already provide enough
-        // data to render labels, while full taxon enrichment can happen in background.
-        allowPartial: true,
-      },
-      taxonDetailsCache
+    const corpusTaxaMap = cacheEntry.taxaById instanceof Map ? cacheEntry.taxaById : null;
+    const allChoicesInCorpus = Boolean(
+      corpusTaxaMap && choiceIdsInOrder.every((id) => corpusTaxaMap.has(String(id)))
     );
 
-    details = new Map();
-    for (const taxon of choiceTaxaDetails) {
-      details.set(String(taxon.id), taxon);
-    }
-    for (const id of choiceIdsInOrder) {
-      const key = String(id);
-      if (!details.has(key)) {
-        details.set(key, fallbackDetails.get(key) || {});
+    if (allChoicesInCorpus) {
+      details = new Map();
+      for (const id of choiceIdsInOrder) {
+        details.set(String(id), corpusTaxaMap.get(String(id)));
+      }
+    } else {
+      const choiceTaxaDetails = await getFullTaxaDetails(
+        choiceIdsInOrder,
+        locale,
+        {
+          logger,
+          requestId,
+          fallbackDetails,
+          // Always allow partial for quiz choices: observation taxa already provide enough
+          // data to render labels, while full taxon enrichment can happen in background.
+          allowPartial: true,
+        },
+        taxonDetailsCache
+      );
+
+      details = new Map();
+      for (const taxon of choiceTaxaDetails) {
+        details.set(String(taxon.id), taxon);
+      }
+      for (const id of choiceIdsInOrder) {
+        const key = String(id);
+        if (!details.has(key)) {
+          details.set(key, fallbackDetails.get(key) || {});
+        }
       }
     }
 
@@ -501,23 +575,28 @@ export async function buildQuizQuestion({
     choix_mode_facile_ids = facileShuffled.map((p) => p.taxon_id);
   } else if (isHardMode) {
     const fallbackDetails = new Map([[String(targetTaxonId), targetObservation?.taxon || {}]]);
-    const targetDetails = await getFullTaxaDetails(
-      [String(targetTaxonId)],
-      locale,
-      {
-        logger,
-        requestId,
-        fallbackDetails,
-        allowPartial: true,
-      },
-      taxonDetailsCache
-    );
-    details = new Map();
-    for (const taxon of targetDetails) {
-      details.set(String(taxon.id), taxon);
-    }
-    if (!details.has(String(targetTaxonId))) {
-      details.set(String(targetTaxonId), fallbackDetails.get(String(targetTaxonId)) || {});
+    const corpusTaxaMap = cacheEntry.taxaById instanceof Map ? cacheEntry.taxaById : null;
+    if (corpusTaxaMap && corpusTaxaMap.has(String(targetTaxonId))) {
+      details = new Map([[String(targetTaxonId), corpusTaxaMap.get(String(targetTaxonId))]]);
+    } else {
+      const targetDetails = await getFullTaxaDetails(
+        [String(targetTaxonId)],
+        locale,
+        {
+          logger,
+          requestId,
+          fallbackDetails,
+          allowPartial: true,
+        },
+        taxonDetailsCache
+      );
+      details = new Map();
+      for (const taxon of targetDetails) {
+        details.set(String(taxon.id), taxon);
+      }
+      if (!details.has(String(targetTaxonId))) {
+        details.set(String(targetTaxonId), fallbackDetails.get(String(targetTaxonId)) || {});
+      }
     }
     marks.builtLures = performance.now();
   }
@@ -652,6 +731,7 @@ export async function buildQuizQuestion({
     },
     headers: {
       'X-Cache-Key': cacheKey,
+      'X-Pool-Source': poolSource,
       'X-Lures-Relaxed': selectionMode === 'fallback_relax' ? '1' : '0',
       'X-Pool-Pages': String(pagesFetched),
       'X-Pool-Obs': String(poolObs),

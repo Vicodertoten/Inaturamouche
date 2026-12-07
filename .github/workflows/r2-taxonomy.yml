@@ -1,0 +1,47 @@
+name: R2 Taxonomy SQLite Build (DwC-A)
+
+on:
+  schedule:
+    # Monthly on the 2nd at 04:00 UTC (0 iNaturalist API calls; downloads official DwC-A dump)
+    - cron: '0 4 2 * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (compile locally without uploading to R2)'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: r2-taxonomy-build
+  cancel-in-progress: false
+
+jobs:
+  build-taxonomy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and upload taxonomy-v1.sqlite.gz
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || 'naturaquiz' }}
+          MEDIA_BASE_URL: https://media.inaturaquizz.com
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm run taxonomy:build -- --dry-run
+          else
+            npm run taxonomy:build -- --upload
+          fi
