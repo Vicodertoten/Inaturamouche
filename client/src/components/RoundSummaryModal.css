@@ -347,6 +347,7 @@
   padding: clamp(6px, 1.2vh, var(--space-3)) clamp(8px, 1.4vh, var(--space-3))
     clamp(6px, 1.2vh, var(--space-3)) clamp(6px, 1.2vh, var(--space-3));
   min-height: 72px; /* Évite le saut de taille pendant le chargement */
+  max-height: min(38vh, 340px);
   transition: min-height 0.18s ease;
   overflow: auto; /* ensure overflowing text is scrollable on small/heights */
 }
