@@ -20,5 +20,9 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    env: {
+      ...process.env,
+      VITE_AI_EXPLAIN_ENABLED: 'true',
+    },
   },
 });
