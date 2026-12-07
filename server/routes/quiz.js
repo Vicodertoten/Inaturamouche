@@ -405,6 +405,13 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
       code = 'INAT_UNAVAILABLE';
       message = 'iNaturalist service is temporarily unavailable, please try again later.';
     }
+    if (err?.code === 'INAT_BUDGET_EXHAUSTED') {
+      code = 'INAT_BUDGET_EXHAUSTED';
+      message = 'iNaturalist safety quota temporarily reached, please try again shortly.';
+      if (Number.isFinite(err?.retryAfterSec) && err.retryAfterSec > 0) {
+        res.set('Retry-After', String(Math.ceil(err.retryAfterSec)));
+      }
+    }
     return sendError(req, res, { status, code, message });
   }
 });

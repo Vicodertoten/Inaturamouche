@@ -9,7 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config/index.js';
 import { decodeIdCsv } from '../../shared/corpusSchema.js';
+import { createSeededRandom, shuffleFisherYates } from '../../lib/quiz-utils.js';
 import { syncTaxonomyIndexFromManifest } from './taxonomyIndex.js';
+import {
+  syncSimilarityFromR2,
+  isSimilarityStoreReady,
+  getConfusionMapForTaxonIds,
+} from './similarityStore.js';
 import { downloadGunzipVerifyToFile } from '../utils/streamDownload.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -220,9 +226,12 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
       }
     }
 
-    // Also sync taxonomy SQLite from the same manifest
-    const taxonomyReady = await syncTaxonomyIndexFromManifest(manifest, { logger, force });
-    return { corpusReady: Boolean(dbInstance), taxonomyReady };
+    // Also sync taxonomy SQLite (same manifest) and standalone similarity SQLite (own manifest)
+    const [taxonomyReady, similarityReady] = await Promise.all([
+      syncTaxonomyIndexFromManifest(manifest, { logger, force }),
+      syncSimilarityFromR2({ logger, force }),
+    ]);
+    return { corpusReady: Boolean(dbInstance), taxonomyReady, similarityReady };
   })().finally(() => {
     syncInFlight = null;
   });
@@ -341,30 +350,37 @@ function buildHydratedPoolFromRows(db, obsRows, { locale = 'fr', source = 'r2-co
   if (taxonList.length === 0) return null;
   const taxonSet = new Set(taxonList);
 
-  // Hydrate pre-computed confusion edges restricted to taxa present in this pool
-  const confusionMap = new Map();
-  const edgeRows = db
-    .prepare(
-      `SELECT target_taxon_id, candidate_taxon_id, score, closeness, source
-       FROM confusion_edges
-       WHERE target_taxon_id IN (${placeholders})
-       ORDER BY target_taxon_id, score DESC`
-    )
-    .all(...uniqueTaxonIds);
+  // Hydrate confusion map: prefer dedicated global similarity-v1.sqlite (tax + eco + inat),
+  // falling back cleanly to corpus.confusion_edges when similarity DB is not yet synced.
+  let confusionMap = isSimilarityStoreReady()
+    ? getConfusionMapForTaxonIds(uniqueTaxonIds)
+    : null;
 
-  for (const edge of edgeRows) {
-    const targetStr = String(edge.target_taxon_id);
-    const candStr = String(edge.candidate_taxon_id);
-    if (!taxonSet.has(targetStr) || !taxonSet.has(candStr) || targetStr === candStr) continue;
-    if (!confusionMap.has(targetStr)) confusionMap.set(targetStr, []);
-    const list = confusionMap.get(targetStr);
-    if (list.length < 15) {
-      list.push({
-        tid: candStr,
-        score: edge.score,
-        closeness: edge.closeness,
-        source: edge.source,
-      });
+  if (!confusionMap || confusionMap.size === 0) {
+    confusionMap = new Map();
+    const edgeRows = db
+      .prepare(
+        `SELECT target_taxon_id, candidate_taxon_id, score, closeness, source
+         FROM confusion_edges
+         WHERE target_taxon_id IN (${placeholders})
+         ORDER BY target_taxon_id, score DESC`
+      )
+      .all(...uniqueTaxonIds);
+
+    for (const edge of edgeRows) {
+      const targetStr = String(edge.target_taxon_id);
+      const candStr = String(edge.candidate_taxon_id);
+      if (!taxonSet.has(targetStr) || !taxonSet.has(candStr) || targetStr === candStr) continue;
+      if (!confusionMap.has(targetStr)) confusionMap.set(targetStr, []);
+      const list = confusionMap.get(targetStr);
+      if (list.length < 15) {
+        list.push({
+          tid: candStr,
+          score: edge.score,
+          closeness: edge.closeness,
+          source: edge.source,
+        });
+      }
     }
   }
 
@@ -528,6 +544,102 @@ export function queryCustomPoolFromCorpus({
   });
 }
 
+function extractUtcSeedCutoffMs(seed) {
+  if (typeof seed !== 'string') return null;
+  const match = seed.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (!match) return null;
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return Date.UTC(year, month - 1, day, 0, 0, 0, 0);
+}
+
+/**
+ * Deterministic Daily Challenge (`seed`) pool sampled from `corpus-v1.sqlite` (0 iNat calls).
+ * Uses `ORDER BY o.id ASC` + seeded Fisher-Yates shuffle + optional UTC day cutoff so a mid-day
+ * R2 refresh never changes the questions served for a given YYYY-MM-DD daily seed.
+ */
+export function sampleSeededPoolFromCorpus({
+  packId = null,
+  seed,
+  locale = 'fr',
+  maxObs = 200,
+  minCutoffRows = 60,
+} = {}) {
+  if (!dbInstance || typeof seed !== 'string' || seed.trim().length === 0) return null;
+
+  const effectiveLocale = VALID_LOCALES.has(locale) ? locale : 'fr';
+  const cutoffMs = extractUtcSeedCutoffMs(seed);
+
+  const queryRows = (useCutoff) => {
+    if (packId) {
+      return useCutoff && cutoffMs
+        ? dbInstance
+            .prepare(
+              `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
+               FROM pack_observations po
+               JOIN observations o ON o.id = po.obs_id
+               WHERE po.pack_id = ? AND o.added_at <= ?
+               ORDER BY o.id ASC`
+            )
+            .all(packId, cutoffMs)
+        : dbInstance
+            .prepare(
+              `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
+               FROM pack_observations po
+               JOIN observations o ON o.id = po.obs_id
+               WHERE po.pack_id = ?
+               ORDER BY o.id ASC`
+            )
+            .all(packId);
+    }
+
+    return useCutoff && cutoffMs
+      ? dbInstance
+          .prepare(
+            `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
+             FROM observations o
+             WHERE o.added_at <= ?
+             ORDER BY o.id ASC`
+          )
+          .all(cutoffMs)
+      : dbInstance
+          .prepare(
+            `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
+             FROM observations o
+             ORDER BY o.id ASC`
+          )
+          .all();
+  };
+
+  let allRows = cutoffMs ? queryRows(true) : [];
+  if (allRows.length < minCutoffRows) {
+    allRows = queryRows(false);
+  }
+  if (allRows.length < config.quizChoices) return null;
+
+  const seededRng = createSeededRandom(`${seed}|corpus|${packId || 'global'}`);
+  const shuffled = shuffleFisherYates(allRows.slice(), seededRng);
+
+  // Cap to 2 obs per species so seeded pools maximize taxonomic diversity deterministically
+  const selected = [];
+  const perTaxon = new Map();
+  for (const row of shuffled) {
+    const tid = Number(row.taxon_id);
+    const count = perTaxon.get(tid) || 0;
+    if (count >= 2) continue;
+    perTaxon.set(tid, count + 1);
+    selected.push(row);
+    if (selected.length >= maxObs) break;
+  }
+
+  return buildHydratedPoolFromRows(dbInstance, selected, {
+    locale: effectiveLocale,
+    source: 'r2-corpus-seed',
+  });
+}
+
 export default {
   openCorpusStore,
   closeCorpusStore,
@@ -536,5 +648,6 @@ export default {
   getCorpusPreviewForPack,
   syncFromR2Manifest,
   samplePackPoolFromCorpus,
+  sampleSeededPoolFromCorpus,
   queryCustomPoolFromCorpus,
 };

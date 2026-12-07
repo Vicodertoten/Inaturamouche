@@ -281,9 +281,10 @@ export const config = {
   inatCircuitCooldownMs: 15000,
   inatCircuitHalfOpenMax: 1,
 
-  // Phase 2: Living Biodiversity Lake (R2 SQLite corpus + DwC-A taxonomy + Budget Governor)
+  // Phase 2: Living Biodiversity Lake (R2 SQLite corpus + DwC-A taxonomy + Similarity Graph + Budget Governor)
   corpusR2Enabled: parseBoolean(process.env.CORPUS_R2_ENABLED, false),
   taxonomyDbEnabled: parseBoolean(process.env.TAXONOMY_DB_ENABLED, false),
+  similarityDbEnabled: parseBoolean(process.env.SIMILARITY_DB_ENABLED, true),
   snapshotsBaseUrl: String(
     process.env.SNAPSHOTS_BASE_URL || 'https://media.inaturaquizz.com/snapshots/v1'
   ).replace(/\/+$/, ''),
@@ -292,12 +293,18 @@ export const config = {
   ).replace(/\/+$/, ''),
   corpusDbPath: process.env.CORPUS_DB_PATH || 'server/data/corpus-v1.sqlite',
   taxonomyDbPath: process.env.TAXONOMY_DB_PATH || 'server/data/taxonomy-v1.sqlite',
+  similarityDbPath: process.env.SIMILARITY_DB_PATH || 'server/data/similarity-v1.sqlite',
   manifestRefreshMs: parseIntWithFallback(process.env.MANIFEST_REFRESH_MS, 30 * 60 * 1000, {
     min: 60 * 1000,
     max: 24 * 60 * 60 * 1000,
   }),
   inatBudgetRpm: parseIntWithFallback(process.env.INAT_BUDGET_RPM, 18, { min: 4, max: 120 }),
   inatBudgetBurst: parseIntWithFallback(process.env.INAT_BUDGET_BURST, 6, { min: 1, max: 30 }),
+  inatHardRpmCap: parseIntWithFallback(process.env.INAT_HARD_RPM_CAP, 35, { min: 5, max: 120 }),
+  inatHardDailyCap: parseIntWithFallback(process.env.INAT_HARD_DAILY_CAP, 8000, {
+    min: 100,
+    max: 50000,
+  }),
   liveDripEnabled: parseBoolean(process.env.LIVE_DRIP_ENABLED, true),
   liveDripMixRatio: parseFloatWithFallback(process.env.LIVE_DRIP_MIX_RATIO, 0.15, {
     min: 0,

@@ -3,6 +3,49 @@
 
 export const CORPUS_SCHEMA_VERSION = 1;
 export const TAXONOMY_SCHEMA_VERSION = 1;
+export const SIMILARITY_SCHEMA_VERSION = 1;
+
+export const SIMILARITY_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS similar_fetched_taxa (
+  taxon_id INTEGER PRIMARY KEY,
+  fetched_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS inat_similar_raw (
+  taxon_id INTEGER NOT NULL,
+  similar_taxon_id INTEGER NOT NULL,
+  confusion_count INTEGER NOT NULL DEFAULT 1,
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (taxon_id, similar_taxon_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS taxon_eco_profile (
+  taxon_id INTEGER PRIMARY KEY,
+  cells_json TEXT NOT NULL DEFAULT '[]',
+  months_json TEXT NOT NULL DEFAULT '[]',
+  geo_obs_count INTEGER NOT NULL DEFAULT 0,
+  month_obs_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS similarity_edges (
+  target_taxon_id INTEGER NOT NULL,
+  candidate_taxon_id INTEGER NOT NULL,
+  score REAL NOT NULL,
+  closeness REAL NOT NULL,
+  eco_score REAL NOT NULL DEFAULT 0.5,
+  inat_score REAL NOT NULL DEFAULT 0,
+  player_score REAL NOT NULL DEFAULT 0,
+  source TEXT NOT NULL,
+  PRIMARY KEY (target_taxon_id, candidate_taxon_id)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_sim_edges_target ON similarity_edges(target_taxon_id, score DESC);
+`;
 
 export const CORPUS_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -214,15 +257,158 @@ export function boundedLevenshtein(a, b, maxDistance = 2) {
   return prev[lenB];
 }
 
+// ── Multi-Signal Similarity & Ecological Co-occurrence Pure Helpers ──
+
+const MIN_ECO_SAMPLES = 3;
+const INAT_CONFUSION_SATURATION_COUNT = 50;
+const CROSS_ICONIC_NO_CONFUSION_PENALTY = 0.25;
+
+/**
+ * Project (lat, lng) into a coarse 2°×2° (~200 km) geographic cell key.
+ * Returns null for invalid coordinates.
+ */
+export function toGeoCell2Deg(lat, lng) {
+  if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') {
+    return null;
+  }
+  const la = Number(lat);
+  const lo = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+  if (la < -90 || la > 90 || lo < -180 || lo > 180) return null;
+  return `${Math.floor(la / 2)}:${Math.floor(lo / 2)}`;
+}
+
+/**
+ * Sørensen–Dice geographic overlap on 2°×2° cell sets.
+ * Returns neutral 0.5 when either species has fewer than MIN_ECO_SAMPLES geo observations.
+ */
+export function computeGeoOverlap(cellsA, cellsB, geoObsA = cellsA?.length || 0, geoObsB = cellsB?.length || 0) {
+  if (!Array.isArray(cellsA) || !Array.isArray(cellsB)) return 0.5;
+  if (geoObsA < MIN_ECO_SAMPLES || geoObsB < MIN_ECO_SAMPLES) return 0.5;
+  if (cellsA.length === 0 || cellsB.length === 0) return 0.5;
+
+  const setB = cellsB instanceof Set ? cellsB : new Set(cellsB);
+  let shared = 0;
+  for (const cell of cellsA) {
+    if (setB.has(cell)) shared += 1;
+  }
+  const denom = cellsA.length + setB.size;
+  return denom > 0 ? Math.min(1, (2 * shared) / denom) : 0.5;
+}
+
+/**
+ * Build a circularly smoothed (0.20 / 0.60 / 0.20) 12-month probability distribution.
+ * Input: 12-element array of raw monthly counts (index 0 = January .. 11 = December).
+ * Returns [] if total observations < MIN_ECO_SAMPLES.
+ */
+export function buildSmoothedMonthlyHistogram(monthCounts) {
+  if (!Array.isArray(monthCounts) || monthCounts.length !== 12) return [];
+  let total = 0;
+  for (let i = 0; i < 12; i++) {
+    total += Math.max(0, Number(monthCounts[i]) || 0);
+  }
+  if (total < MIN_ECO_SAMPLES) return [];
+
+  const rawProbs = monthCounts.map((c) => Math.max(0, Number(c) || 0) / total);
+  const smoothed = new Array(12);
+  for (let m = 0; m < 12; m++) {
+    const prev = rawProbs[(m + 11) % 12];
+    const curr = rawProbs[m];
+    const next = rawProbs[(m + 1) % 12];
+    smoothed[m] = Number((0.2 * prev + 0.6 * curr + 0.2 * next).toFixed(5));
+  }
+  return smoothed;
+}
+
+/**
+ * Phenological seasonal overlap coefficient: sum(min(pA[m], pB[m])).
+ * Returns neutral 0.5 if either histogram is empty (<3 dated observations).
+ */
+export function computeSeasonOverlap(histA, histB) {
+  if (!Array.isArray(histA) || !Array.isArray(histB)) return 0.5;
+  if (histA.length !== 12 || histB.length !== 12) return 0.5;
+  let sum = 0;
+  for (let m = 0; m < 12; m++) {
+    sum += Math.min(Number(histA[m]) || 0, Number(histB[m]) || 0);
+  }
+  return Math.max(0, Math.min(1, sum));
+}
+
+/**
+ * Combined spatio-temporal ecological co-occurrence score: 0.65 * geo + 0.35 * season.
+ */
+export function computeEcoScore(profileA, profileB) {
+  if (!profileA || !profileB) return 0.5;
+  const geo = computeGeoOverlap(
+    profileA.cells,
+    profileB.cells,
+    profileA.geoObsCount,
+    profileB.geoObsCount
+  );
+  const season = computeSeasonOverlap(profileA.months, profileB.months);
+  return Math.max(0, Math.min(1, 0.65 * geo + 0.35 * season));
+}
+
+/**
+ * Logarithmic normalization of iNaturalist misidentification counts into [0, 1].
+ */
+export function computeInatConfusionScore(count) {
+  const n = Math.max(0, Number(count) || 0);
+  if (n <= 0) return 0;
+  return Math.min(1, Math.log1p(n) / Math.log1p(INAT_CONFUSION_SATURATION_COUNT));
+}
+
+/**
+ * State-of-the-art multi-signal composite lure similarity score in [0, 1].
+ * Protects true visual/mimetic lookalikes across families when real confusion > 0,
+ * while penalizing cross-iconic noise when no real confusion exists.
+ */
+export function computeCompositeSimilarityScore({
+  taxScore = 0,
+  ecoScore = 0.5,
+  inatScore = 0,
+  playerScore = 0,
+  sameIconic = true,
+} = {}) {
+  const tax = Math.max(0, Math.min(1, Number(taxScore) || 0));
+  const eco = Math.max(0, Math.min(1, Number(ecoScore) || 0.5));
+  const inat = Math.max(0, Math.min(1, Number(inatScore) || 0));
+  const player = Math.max(0, Math.min(1, Number(playerScore) || 0));
+
+  const realConf =
+    inat > 0 && player > 0 ? 0.5 * inat + 0.5 * player : Math.max(inat, player);
+
+  if (realConf > 0) {
+    const blended = 0.45 * tax + 0.4 * realConf + 0.15 * eco;
+    const lookalikeFloor = 0.7 * realConf + 0.3 * eco;
+    return Math.max(0, Math.min(1, Math.max(blended, lookalikeFloor)));
+  }
+
+  let base = 0.75 * tax + 0.25 * eco;
+  if (!sameIconic) {
+    base = Math.max(0, base - CROSS_ICONIC_NO_CONFUSION_PENALTY);
+  }
+  return Math.max(0, Math.min(1, base));
+}
+
 export default {
   CORPUS_SCHEMA_VERSION,
   TAXONOMY_SCHEMA_VERSION,
+  SIMILARITY_SCHEMA_VERSION,
   CORPUS_SCHEMA_SQL,
   TAXONOMY_SCHEMA_SQL,
+  SIMILARITY_SCHEMA_SQL,
   encodeIdCsv,
   decodeIdCsv,
   normalizeSearchText,
   tokenizeSearchText,
   nextLexPrefix,
   boundedLevenshtein,
+  toGeoCell2Deg,
+  computeGeoOverlap,
+  buildSmoothedMonthlyHistogram,
+  computeSeasonOverlap,
+  computeEcoScore,
+  computeInatConfusionScore,
+  computeCompositeSimilarityScore,
 };

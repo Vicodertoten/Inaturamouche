@@ -49,6 +49,7 @@ export function buildLuresV2({
 }) {
   const sourceIndex = buildCandidateIndex(pool, targetTaxonId, targetObservation);
   const policy = getDifficultyPolicy(gameMode, {
+    packLevel: options.packLevel,
     globalDifficultyBoost: options.globalDifficultyBoost,
     minClosenessOverride: options.minCloseness,
   });

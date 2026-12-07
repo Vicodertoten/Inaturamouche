@@ -50,9 +50,16 @@ function pickFromPool(pool, count, picked, rng, lureUsageCount) {
   return out;
 }
 
+function effectiveCloseness(candidate) {
+  const rawCloseness = Number(candidate?.closeness) || 0;
+  const compositeScore = Number(candidate?.score) || 0;
+  return Math.max(rawCloseness, compositeScore);
+}
+
 function classifyCandidate(candidate, thresholds) {
-  if (candidate.closeness >= thresholds.closeThreshold) return 'close';
-  if (candidate.closeness >= thresholds.midThreshold) return 'mid';
+  const eff = effectiveCloseness(candidate);
+  if (eff >= thresholds.closeThreshold) return 'close';
+  if (eff >= thresholds.midThreshold) return 'mid';
   return 'far';
 }
 
@@ -108,7 +115,7 @@ export function selectLureCandidates({
     const eligible = (candidates || []).filter((candidate) => {
       const tid = String(candidate.tid);
       if (!tid || excludeTaxonIds?.has?.(tid)) return false;
-      if ((Number(candidate.closeness) || 0) < minCloseness) return false;
+      if (effectiveCloseness(candidate) < minCloseness) return false;
       if (!relax.allowCrossIconic && isCrossIconic(candidate)) return false;
       return true;
     });

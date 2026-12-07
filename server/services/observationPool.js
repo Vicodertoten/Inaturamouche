@@ -6,6 +6,7 @@ import { fetchInatJSON } from './iNaturalistClient.js';
 import { questionCache } from '../cache/questionCache.js';
 import { buildConfusionMap } from './confusionMap.js';
 import { persistObservationPool } from './observationPoolStore.js';
+import { isSimilarityStoreReady, getConfusionMapForTaxonIds } from './similarityStore.js';
 
 const {
   maxObsPages,
@@ -261,6 +262,18 @@ function ensureConfusionMapBuild({ pool, cacheKey, locale = 'fr', logger, reques
 
   if (confusionMapBuildInFlight.has(pool)) return;
 
+  // Phase 2.6: Zero live similar_species bursts on custom/live pools when R2 mode or similarity DB is active.
+  // Synchronously attach global edges from similarity-v1.sqlite (<2 ms) and fall back cleanly to LCA.
+  if (isSimilarityStoreReady() || config.corpusR2Enabled) {
+    const localMap = isSimilarityStoreReady()
+      ? getConfusionMapForTaxonIds(pool.taxonList)
+      : null;
+    if (localMap && localMap.size > 0) {
+      pool.confusionMap = localMap;
+    }
+    return;
+  }
+
   const buildPromise = (async () => {
     try {
       pool.confusionMap = await buildConfusionMap(pool, { locale, logger, requestId });
@@ -454,7 +467,10 @@ export async function getObservationPool({
     return { pool: freshPool, pagesFetched: 0, ...poolStats(freshPool), cacheStatus: 'hit' };
   } catch (err) {
     logger?.warn({ requestId, error: err?.message }, 'Fresh observation pool fetch failed, trying degrade mode');
-    const inatUnavailable = err?.code === 'circuit_open' || err?.code === 'timeout';
+    const inatUnavailable =
+      err?.code === 'circuit_open' ||
+      err?.code === 'timeout' ||
+      err?.code === 'INAT_BUDGET_EXHAUSTED';
     let usedCrossPackFallback = false;
     let degradedPool = buildDegradePoolFromCache(params);
     if (!degradedPool && inatUnavailable) {

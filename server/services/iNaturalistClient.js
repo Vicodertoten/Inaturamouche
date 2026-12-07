@@ -22,6 +22,13 @@ export const inatCircuitBreaker = new CircuitBreaker({
   halfOpenMax: inatCircuitHalfOpenMax,
 });
 
+// Optional global hard quota gate registered by inatBudget.js (avoids circular ESM init issues)
+let hardQuotaGate = null;
+
+export function registerInatHardQuotaGate(gateFn) {
+  hardQuotaGate = typeof gateFn === 'function' ? gateFn : null;
+}
+
 let inatInFlight = 0;
 const inatWaitQueue = [];
 
@@ -208,6 +215,29 @@ function shouldTripCircuit(err) {
  * @returns {Promise<any>}
  */
 export async function fetchInatJSON(url, params = {}, options = {}) {
+  const isTestRuntime =
+    config.nodeEnv === 'test' ||
+    process.env.NODE_ENV === 'test' ||
+    Boolean(process.env.NODE_TEST_CONTEXT);
+  const enforceHardQuota =
+    options.enforceHardQuota === true ||
+    (options.enforceHardQuota !== false && !isTestRuntime);
+
+  if (enforceHardQuota && hardQuotaGate) {
+    const quota = hardQuotaGate();
+    if (quota && !quota.allowed) {
+      const err = new Error(
+        quota.reason === 'daily_cap'
+          ? 'iNaturalist daily safety quota reached.'
+          : 'iNaturalist per-minute safety quota reached.'
+      );
+      err.status = 503;
+      err.code = 'INAT_BUDGET_EXHAUSTED';
+      err.retryAfterSec = quota.retryAfterSec || 60;
+      throw err;
+    }
+  }
+
   if (!inatCircuitBreaker.canRequest()) {
     const err = new Error('iNat circuit open');
     err.code = 'circuit_open';

@@ -7,6 +7,7 @@ import { getObservationPool } from './observationPool.js';
 import {
   isCorpusStoreReady,
   samplePackPoolFromCorpus,
+  sampleSeededPoolFromCorpus,
   queryCustomPoolFromCorpus,
 } from './corpusStore.js';
 import { maybeTriggerLiveDrip, pickLiveDripObservation } from './liveDripService.js';
@@ -297,9 +298,21 @@ export async function buildQuizQuestion({
   let poolTaxa = 0;
   let poolSource = isCustomPack ? 'inat-live-custom' : 'inat-live';
 
-  // Phase 2: Living Biodiversity Lake (R2 read-only SQLite corpus-first)
-  if (config.corpusR2Enabled && isCorpusStoreReady() && !hasSeed) {
-    if (pack?.id && !isCustomPack) {
+  // Phase 2: Living Biodiversity Lake (R2 read-only SQLite corpus-first for packs, custom & seeded daily)
+  if (config.corpusR2Enabled && isCorpusStoreReady()) {
+    if (hasSeed) {
+      const seededPool = sampleSeededPoolFromCorpus({
+        packId: pack?.id && pack.type !== 'custom' ? pack.id : null,
+        seed,
+        locale,
+      });
+      if (seededPool && seededPool.taxonList.length >= config.quizChoices) {
+        cacheEntry = seededPool;
+        poolObs = seededPool.observationCount;
+        poolTaxa = seededPool.taxonList.length;
+        poolSource = 'r2-corpus-seed';
+      }
+    } else if (pack?.id && !isCustomPack) {
       const corpusPool = samplePackPoolFromCorpus(pack.id, { locale });
       if (corpusPool && corpusPool.taxonList.length >= config.quizChoices) {
         cacheEntry = corpusPool;
@@ -497,6 +510,7 @@ export async function buildQuizQuestion({
       questionRng,
       {
         gameMode,
+        packLevel: hasSeed ? 'intermediate' : (pack?.level || 'intermediate'),
         globalDifficultyBoost: config.globalDifficultyBoost,
         excludeTaxonIds: strictLureExclusions,
         lureUsageCount: selectionState.lureUsageCount || null,

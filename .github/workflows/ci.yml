@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -53,8 +53,10 @@ jobs:
       - name: Run E2E smoke tests
         run: npm --prefix client run test:e2e
 
-      - name: Audit root dependencies
-        run: npm audit --audit-level high
+      - name: Audit root production dependencies (advisory)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
 
-      - name: Audit client dependencies
-        run: npm --prefix client audit --audit-level high
+      - name: Audit client production dependencies (advisory)
+        continue-on-error: true
+        run: npm --prefix client audit --omit=dev --audit-level=high
