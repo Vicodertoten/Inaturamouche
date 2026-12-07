@@ -497,7 +497,12 @@ function SpeciesGrid({ iconicTaxonId, onBack, onSpeciesSelect }) {
 export default function CollectionPage() {
   const [selectedIconicTaxonId, setSelectedIconicTaxonId] = useState(null);
   const [modalSpecies, setModalSpecies] = useState(null);
+  const { ensureEncyclopediaSeeded } = useUser();
   const { t } = useLanguage();
+
+  useEffect(() => {
+    void ensureEncyclopediaSeeded?.();
+  }, [ensureEncyclopediaSeeded]);
 
   const handleSelectIconicTaxon = useCallback((taxonId) => {
     setSelectedIconicTaxonId(taxonId);

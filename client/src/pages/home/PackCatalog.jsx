@@ -52,7 +52,6 @@ function PackCatalog({
   handlePackMouseLeave,
   getPhotos,
   loadPreview,
-  preloadPackPreviews,
   /* i18n */
   t,
 }) {
@@ -152,7 +151,6 @@ function PackCatalog({
           onMouseLeave={handlePackMouseLeave}
           getPhotos={getPhotos}
           loadPreview={loadPreview}
-          preloadPackPreviews={preloadPackPreviews}
           isDesktop={isDesktop}
           maxDesktopCards={DESKTOP_PACK_LIMIT}
           t={t}
@@ -281,7 +279,6 @@ function PackRow({
   onMouseLeave,
   getPhotos,
   loadPreview,
-  preloadPackPreviews,
   isDesktop,
   maxDesktopCards = DESKTOP_PACK_LIMIT,
   t,
@@ -314,21 +311,9 @@ function PackRow({
     for (const packId of visibleIds) {
       loadPreview(packId);
     }
-
-    const nextIds = sourcePacks
-      .slice(desktopVisibleCount, desktopVisibleCount + maxDesktopCards)
-      .map((pack) => pack?.id)
-      .filter(Boolean);
-    if (nextIds.length > 0) {
-      preloadPackPreviews(nextIds);
-    }
   }, [
-    desktopVisibleCount,
     isDesktop,
     loadPreview,
-    maxDesktopCards,
-    preloadPackPreviews,
-    sourcePacks,
     visiblePacks,
   ]);
 

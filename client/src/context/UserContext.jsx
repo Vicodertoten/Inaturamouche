@@ -28,48 +28,56 @@ const getLocalStorage = () => {
 };
 
 /**
- * Load encyclopedia data from packs and seed database with taxon information.
- * Fetches full taxon data from iNaturalist API based on inaturalist_ids in packs.
+ * Load encyclopedia data from static pre-built compact seed (fallback: live /api/taxa)
+ * and seed IndexedDB with taxon information. Called lazily when visiting /collection.
  */
 async function seedEncyclopedia() {
   try {
-    // Load pack data (mushrooms and trees)
-    const [mushrooms, trees] = await Promise.all([
-      fetch('/packs/common_european_mushrooms.json').then(r => r.json()),
-      fetch('/packs/common_european_trees.json').then(r => r.json()),
-    ]);
-    
-    const allPackData = [...(mushrooms || []), ...(trees || [])];
-    const inaturalistIds = allPackData
-      .map(item => item.inaturalist_id)
-      .filter(Boolean);
-    
-    debugLog(`📚 Loading ${inaturalistIds.length} taxa from iNaturalist...`);
-    
-    // Process IDs in batches of 50 (server string limit is 500 chars)
-    const BATCH_SIZE = 50;
-    const allTaxaList = [];
-    
-    for (let i = 0; i < inaturalistIds.length; i += BATCH_SIZE) {
-      const batchIds = inaturalistIds.slice(i, i + BATCH_SIZE);
-      
-      debugLog(`  📡 Fetching batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(inaturalistIds.length / BATCH_SIZE)} (${batchIds.length} taxa)...`);
-      
-      const taxaList = await getTaxaByIds(batchIds, 'en');
-      
-      if (Array.isArray(taxaList)) {
-        allTaxaList.push(...taxaList);
+    let allTaxaList = [];
+
+    // Fast path: compact pre-built static JSON (~55 KB raw / ~10 KB brotli, 0 API calls)
+    try {
+      const staticRes = await fetch('/packs/encyclopedia-seed.json');
+      if (staticRes.ok) {
+        const parsed = await staticRes.json();
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          allTaxaList = parsed;
+        }
+      }
+    } catch (staticErr) {
+      debugWarn('Static encyclopedia seed unavailable, falling back to API:', staticErr);
+    }
+
+    // Fallback path: fetch via /api/taxa only if static seed is missing
+    if (allTaxaList.length === 0) {
+      const [mushrooms, trees] = await Promise.all([
+        fetch('/packs/common_european_mushrooms.json').then(r => r.json()),
+        fetch('/packs/common_european_trees.json').then(r => r.json()),
+      ]);
+
+      const allPackData = [...(mushrooms || []), ...(trees || [])];
+      const inaturalistIds = allPackData
+        .map(item => item.inaturalist_id)
+        .filter(Boolean);
+
+      debugLog(`📚 Loading ${inaturalistIds.length} taxa from API fallback...`);
+
+      const BATCH_SIZE = 50;
+      for (let i = 0; i < inaturalistIds.length; i += BATCH_SIZE) {
+        const batchIds = inaturalistIds.slice(i, i + BATCH_SIZE);
+        const taxaList = await getTaxaByIds(batchIds, 'en');
+        if (Array.isArray(taxaList)) {
+          allTaxaList.push(...taxaList);
+        }
       }
     }
-    
+
     if (allTaxaList.length === 0) {
-      debugWarn('⚠️ No taxa returned from server');
-      return;
+      debugWarn('⚠️ No taxa returned for encyclopedia seed');
+      return false;
     }
-    
+
     debugLog(`📚 Seeding ${allTaxaList.length} taxa into database...`);
-    
-    // Seed into CollectionService (handles transaction, batching, etc.)
     await CollectionService.seedTaxa(allTaxaList, {
       onProgress: (count) => {
         if (count % 50 === 0) {
@@ -77,21 +85,13 @@ async function seedEncyclopedia() {
         }
       },
     });
-    
+
     const finalCount = await taxaTable.count();
     debugLog(`✅ Encyclopedia seeded: ${finalCount} taxa available`);
-    
-    // Log breakdown by iconic
-    const allTaxa = await taxaTable.toArray();
-    const byIconic = {};
-    for (const taxon of allTaxa) {
-      const iconicId = taxon.iconic_taxon_id;
-      if (!byIconic[iconicId]) byIconic[iconicId] = 0;
-      byIconic[iconicId]++;
-    }
-    debugLog('📊 Taxa breakdown by iconic:', byIconic);
+    return true;
   } catch (error) {
     debugError('❌ Failed to seed encyclopedia:', error);
+    return false;
   }
 }
 
@@ -101,32 +101,42 @@ export function UserProvider({ children }) {
   const [achievementQueue, setAchievementQueue] = useState([]);
   const [collectionVersion, setCollectionVersion] = useState(0);
   const translateRef = useRef(t);
+  const seedingPromiseRef = useRef(null);
 
   useEffect(() => {
     translateRef.current = t;
   }, [t]);
 
-  // Initialize: load profile, migrate legacy data, and seed encyclopedia
+  /**
+   * Lazily seed the encyclopedia into IndexedDB when the user actually visits /collection.
+   * Deduplicated so concurrent callers share the same promise.
+   */
+  const ensureEncyclopediaSeeded = useCallback(async () => {
+    const storage = getLocalStorage();
+    const seedingFlag = storage?.getItem('SEEDING_COMPLETE_V1');
+    const count = await taxaTable.count();
+    if (seedingFlag && count > 0) return true;
+
+    if (!seedingPromiseRef.current) {
+      seedingPromiseRef.current = (async () => {
+        try {
+          const ok = await seedEncyclopedia();
+          if (ok) {
+            storage?.setItem('SEEDING_COMPLETE_V1', '1');
+            setCollectionVersion((prev) => prev + 1);
+          }
+          return ok;
+        } finally {
+          seedingPromiseRef.current = null;
+        }
+      })();
+    }
+    return seedingPromiseRef.current;
+  }, []);
+
+  // Initialize: load profile and migrate legacy data (encyclopedia is seeded lazily on /collection)
   useEffect(() => {
     let isMounted = true;
-    let cancelSeeding = null;
-
-    const scheduleIdleTask = (task) => {
-      if (typeof window === 'undefined') {
-        void task();
-        return () => {};
-      }
-      if (typeof window.requestIdleCallback === 'function') {
-        const id = window.requestIdleCallback(() => {
-          void task();
-        }, { timeout: 5000 });
-        return () => window.cancelIdleCallback?.(id);
-      }
-      const id = window.setTimeout(() => {
-        void task();
-      }, 4000);
-      return () => window.clearTimeout(id);
-    };
 
     const initialize = async () => {
       let migrationApplied = false;
@@ -155,34 +165,6 @@ export function UserProvider({ children }) {
           setProfile(sanitizeProfile());
         }
       }
-      
-      // Seed encyclopedia if needed. Use a localStorage flag to avoid partial seeding issues.
-      try {
-        const storage = getLocalStorage();
-        const seedingFlag = storage?.getItem('SEEDING_COMPLETE_V1');
-        const count = await taxaTable.count();
-        debugLog(`📊 DB Initialisée : ${count} espèces disponibles.`);
-
-        if (!seedingFlag || count === 0) {
-          const reason = !seedingFlag ? 'flag missing' : 'db empty';
-          cancelSeeding = scheduleIdleTask(async () => {
-            try {
-              debugLog(`🌱 Seeding encyclopedia (${reason})...`);
-              await seedEncyclopedia();
-              // Only mark seeding complete once it finished without throwing
-              storage?.setItem('SEEDING_COMPLETE_V1', '1');
-              if (isMounted) {
-                setCollectionVersion((prev) => prev + 1);
-              }
-            } catch (seedErr) {
-              // Don't set the flag - seeding failed/aborted; let next init attempt retry
-              debugError('❌ Seeding failed, will retry on next launch:', seedErr);
-            }
-          });
-        }
-      } catch (e) {
-        debugError('Erreur lecture DB', e);
-      }
 
       // Rebuild rarity tiers once using locally stored observations_count data.
       try {
@@ -204,7 +186,6 @@ export function UserProvider({ children }) {
     void initialize();
     return () => {
       isMounted = false;
-      if (cancelSeeding) cancelSeeding();
     };
   }, []);
 
@@ -335,6 +316,7 @@ export function UserProvider({ children }) {
     getSpeciesById, // Legacy
     getSpeciesStats, // Legacy
     collectionVersion,
+    ensureEncyclopediaSeeded,
   };
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>;

@@ -97,3 +97,24 @@ integrationTest('GET /api/metrics/dashboard returns snapshot when enabled', asyn
     body?.error?.code === 'UNAUTHORIZED' || body?.error?.code === 'METRICS_DASHBOARD_DISABLED'
   );
 });
+
+integrationTest('POST /api/metrics/events accepts onboarding events without 400', async () => {
+  const res = await fetch(`${baseUrl}/api/metrics/events`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      events: [
+        { name: 'onboarding_step', session_id: 'metrics-onb', properties: { step: 1, action: 'next' } },
+        { name: 'onboarding_skip', session_id: 'metrics-onb', properties: { step: 1 } },
+        { name: 'onboarding_complete', session_id: 'metrics-onb', properties: { pack: 'world_birds' } },
+      ],
+    }),
+  });
+
+  assert.equal(res.status, 202);
+  const body = await res.json();
+  assert.equal(body.success, true);
+  assert.equal(body.accepted, 3);
+});

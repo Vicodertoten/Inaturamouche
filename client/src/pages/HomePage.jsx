@@ -473,7 +473,7 @@ const HomePage = () => {
   }, [homeSections, packsById]);
 
   /* ── Pack preview images ── */
-  const { getPhotos, loadPreview, preloadPackPreviews, loadSavedPackPreview } = usePackPreviews();
+  const { getPhotos, loadPreview, loadSavedPackPreview } = usePackPreviews();
   const activePackHeroImage = useMemo(() => {
     if (!activePackId || activePackId === 'custom') return null;
     const photos = getPhotos(activePackId);
@@ -601,7 +601,6 @@ const HomePage = () => {
         handlePackMouseLeave={handlePackMouseLeave}
         getPhotos={getPhotos}
         loadPreview={loadPreview}
-        preloadPackPreviews={preloadPackPreviews}
         t={t}
       />
     </div>

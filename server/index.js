@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { config } from './config/index.js';
 import { warmDefaultObservationPool, warmPackPools } from './services/warmup.js';
 import { hydrateQuestionCacheFromDisk } from './services/observationPoolStore.js';
+import { hydratePackPreviewsFromDisk } from './routes/pack-preview.js';
 
 const { app, logger } = createApp();
 
@@ -19,9 +20,14 @@ if (!config.roundHmacSecret || config.roundHmacSecret.trim().length === 0) {
 
 // Démarrer le serveur seulement si pas en mode test
 if (config.nodeEnv !== 'test') {
-  const hydrationPromise = hydrateQuestionCacheFromDisk({ logger }).catch((err) => {
-    logger.warn({ error: err?.message }, 'Observation pool disk hydration failed');
-  });
+  const hydrationPromise = Promise.all([
+    hydrateQuestionCacheFromDisk({ logger }).catch((err) => {
+      logger.warn({ error: err?.message }, 'Observation pool disk hydration failed');
+    }),
+    hydratePackPreviewsFromDisk({ logger }).catch((err) => {
+      logger.warn({ error: err?.message }, 'Pack preview disk hydration failed');
+    }),
+  ]);
 
   if (config.enableStartupWarmup) {
     let warmupInFlight = false;

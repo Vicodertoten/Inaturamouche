@@ -242,6 +242,21 @@ export const config = {
     72 * 60 * 60 * 1000,
     { min: 60 * 1000, max: 30 * 24 * 60 * 60 * 1000 }
   ),
+  packPreviewPersistEnabled: parseBoolean(
+    process.env.PACK_PREVIEW_PERSIST_ENABLED,
+    process.env.NODE_ENV !== 'test'
+  ),
+  packPreviewStoreFile: process.env.PACK_PREVIEW_STORE_FILE || 'server/data/pack-previews.json',
+  packPreviewCacheTtlMs: parseIntWithFallback(
+    process.env.PACK_PREVIEW_CACHE_TTL_MS,
+    24 * 60 * 60 * 1000,
+    { min: 60 * 1000, max: 30 * 24 * 60 * 60 * 1000 }
+  ),
+  packPreviewDiskMaxAgeMs: parseIntWithFallback(
+    process.env.PACK_PREVIEW_DISK_MAX_AGE_MS,
+    7 * 24 * 60 * 60 * 1000,
+    { min: 60 * 1000, max: 60 * 24 * 60 * 60 * 1000 }
+  ),
   
   // Lure thresholds (profondeur LCA normalisée)
   easyLureMinCloseness: 0.82,

@@ -12,6 +12,9 @@ const router = Router();
 
 const EVENT_NAMES = [
   'app_open',
+  'onboarding_step',
+  'onboarding_complete',
+  'onboarding_skip',
   'play_click',
   'question_view',
   'answer_submit',

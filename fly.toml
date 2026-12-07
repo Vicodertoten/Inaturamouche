@@ -15,6 +15,7 @@ primary_region = 'cdg'
   AI_EXPLANATION_FULL_ENABLED = 'false'
   AI_EXPLANATION_FULL_IMAGE_AWARE = 'false'
   OBSERVATION_POOL_STORE_FILE = '/data/observation-pools.json'
+  PACK_PREVIEW_STORE_FILE = '/data/pack-previews.json'
 
 [http_service]
   internal_port = 8080

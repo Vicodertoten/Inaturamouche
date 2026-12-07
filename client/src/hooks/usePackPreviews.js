@@ -1,17 +1,20 @@
 // client/src/hooks/usePackPreviews.js
-// Progressive preview loader with retries and priority queue.
+// Progressive preview loader with micro-batched /api/packs/previews requests and bounded retries.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../services/api.js';
 
 const PRIORITY_LOW = 1;
 const PRIORITY_HIGH = 2;
-const MAX_CONCURRENT_REQUESTS = 3;
-const MAX_LOW_PRIORITY_PENDING = 32;
-const RETRY_BASE_DELAY_MS = 1200;
-const RETRY_MAX_DELAY_MS = 60000;
-const EMPTY_RETRY_BASE_DELAY_MS = 4000;
-const EMPTY_RETRY_MAX_DELAY_MS = 15 * 60 * 1000;
+const MAX_BATCH_SIZE = 20;
+const BATCH_WINDOW_MS = 40;
+const MAX_CONCURRENT_BATCHES = 2;
+const MAX_LOW_PRIORITY_PENDING = 24;
+const MAX_RETRY_ATTEMPTS = 3;
+const RETRY_BASE_DELAY_MS = 1500;
+const RETRY_MAX_DELAY_MS = 30000;
+const EMPTY_RETRY_BASE_DELAY_MS = 5000;
+const EMPTY_RETRY_MAX_DELAY_MS = 60000;
 
 function computeRetryDelay(baseDelayMs, maxDelayMs, attempt) {
   const expDelay = Math.min(maxDelayMs, baseDelayMs * (2 ** Math.max(0, attempt - 1)));
@@ -20,19 +23,9 @@ function computeRetryDelay(baseDelayMs, maxDelayMs, attempt) {
 }
 
 function normalizePhotos(data) {
-  if (!data || !Array.isArray(data.photos)) return [];
-  return data.photos.filter((photo) => typeof photo?.url === 'string' && photo.url.length > 0);
-}
-
-function warmImageCache(photos) {
-  if (typeof Image === 'undefined') return;
-  for (const photo of photos) {
-    const src = photo?.url;
-    if (!src) continue;
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = src;
-  }
+  const list = Array.isArray(data) ? data : data?.photos;
+  if (!Array.isArray(list)) return [];
+  return list.filter((photo) => typeof photo?.url === 'string' && photo.url.length > 0);
 }
 
 const INAT_SIZE_TOKEN_RE = /(square|small|medium|large|original)(?=(?:\.[^/?#]+)?(?:[?#]|$))/i;
@@ -59,16 +52,14 @@ function mapTaxonToPhoto(taxon) {
 }
 
 /**
- * Loads pack previews progressively:
- * - visible/hovered packs are high priority
- * - all pack previews can be queued in background
- * - failed requests are retried with exponential backoff
+ * Loads pack previews via micro-batched requests to GET /api/packs/previews?ids=...
+ * with bounded retries (max 3 attempts) to avoid endless background polling.
  */
 export function usePackPreviews() {
   const [previews, setPreviews] = useState({});
   const metaRef = useRef(new Map()); // packId => { state, attempts, nextRetryAt }
   const pendingRef = useRef(new Map()); // packId => priority
-  const activeCountRef = useRef(0);
+  const activeBatchCountRef = useRef(0);
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
   const processQueueRef = useRef(() => {});
@@ -80,7 +71,8 @@ export function usePackPreviews() {
     }
   }, []);
 
-  const scheduleProcess = useCallback((delayMs = 0) => {
+  const scheduleProcess = useCallback((delayMs = BATCH_WINDOW_MS) => {
+    if (timerRef.current && delayMs > 0) return;
     clearScheduled();
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
@@ -93,15 +85,20 @@ export function usePackPreviews() {
 
     const previous = metaRef.current.get(packId);
     if (!force) {
-      if (previous?.state === 'loaded' || previous?.state === 'loading') return;
-      // If this pack is currently visible/important, bypass retry cooldown.
+      if (
+        previous?.state === 'loaded' ||
+        previous?.state === 'loading' ||
+        previous?.state === 'exhausted'
+      ) {
+        return;
+      }
       if (priority === PRIORITY_HIGH && previous?.nextRetryAt) {
         metaRef.current.set(packId, { ...previous, nextRetryAt: 0 });
       }
     } else {
       metaRef.current.set(packId, {
         state: 'idle',
-        attempts: previous?.attempts ?? 0,
+        attempts: 0,
         nextRetryAt: 0,
       });
     }
@@ -117,107 +114,136 @@ export function usePackPreviews() {
     if (priority > currentPriority || !pendingRef.current.has(packId)) {
       pendingRef.current.set(packId, Math.max(priority, currentPriority));
     }
-    scheduleProcess(0);
+    scheduleProcess(BATCH_WINDOW_MS);
   }, [scheduleProcess]);
+
+  const markPackFailure = useCallback((packId, isEmpty = false) => {
+    const previousMeta = metaRef.current.get(packId);
+    const attempts = (previousMeta?.attempts ?? 0) + 1;
+    if (attempts >= MAX_RETRY_ATTEMPTS) {
+      metaRef.current.set(packId, {
+        state: 'exhausted',
+        attempts,
+        nextRetryAt: 0,
+      });
+      return;
+    }
+    const retryDelay = isEmpty
+      ? computeRetryDelay(EMPTY_RETRY_BASE_DELAY_MS, EMPTY_RETRY_MAX_DELAY_MS, attempts)
+      : computeRetryDelay(RETRY_BASE_DELAY_MS, RETRY_MAX_DELAY_MS, attempts);
+    metaRef.current.set(packId, {
+      state: isEmpty ? 'empty' : 'failed',
+      attempts,
+      nextRetryAt: Date.now() + retryDelay,
+    });
+    const queuedPriority = pendingRef.current.get(packId) ?? PRIORITY_LOW;
+    pendingRef.current.set(packId, Math.max(queuedPriority, PRIORITY_LOW));
+  }, []);
 
   processQueueRef.current = () => {
     if (!mountedRef.current) return;
 
-    let startedAny = false;
-    while (activeCountRef.current < MAX_CONCURRENT_REQUESTS) {
+    while (activeBatchCountRef.current < MAX_CONCURRENT_BATCHES) {
       const now = Date.now();
-      let selectedPackId = null;
-      let selectedPriority = -1;
+      const ready = [];
       let nextDueAt = Number.POSITIVE_INFINITY;
 
       for (const [packId, priority] of pendingRef.current.entries()) {
         const meta = metaRef.current.get(packId);
+        if (meta?.state === 'loaded' || meta?.state === 'loading' || meta?.state === 'exhausted') {
+          pendingRef.current.delete(packId);
+          continue;
+        }
         const dueAt = meta?.nextRetryAt ?? 0;
         if (dueAt > now) {
           if (dueAt < nextDueAt) nextDueAt = dueAt;
           continue;
         }
-        if (priority > selectedPriority) {
-          selectedPriority = priority;
-          selectedPackId = packId;
-          if (priority === PRIORITY_HIGH) break;
-        }
+        ready.push({ packId, priority });
       }
 
-      if (!selectedPackId) {
-        if (!startedAny && Number.isFinite(nextDueAt)) {
-          scheduleProcess(nextDueAt - Date.now());
+      if (ready.length === 0) {
+        if (Number.isFinite(nextDueAt)) {
+          scheduleProcess(Math.max(50, nextDueAt - Date.now()));
         }
         return;
       }
 
-      pendingRef.current.delete(selectedPackId);
-      const currentMeta = metaRef.current.get(selectedPackId);
-      if (currentMeta?.state === 'loaded' || currentMeta?.state === 'loading') {
-        continue;
+      // Prioritize high-priority (visible/hovered) packs first
+      ready.sort((a, b) => b.priority - a.priority);
+      const batchIds = ready.slice(0, MAX_BATCH_SIZE).map((item) => item.packId);
+
+      for (const id of batchIds) {
+        pendingRef.current.delete(id);
+        const currentMeta = metaRef.current.get(id);
+        metaRef.current.set(id, {
+          state: 'loading',
+          attempts: currentMeta?.attempts ?? 0,
+          nextRetryAt: 0,
+        });
       }
 
-      startedAny = true;
-      activeCountRef.current += 1;
-      metaRef.current.set(selectedPackId, {
-        state: 'loading',
-        attempts: currentMeta?.attempts ?? 0,
-        nextRetryAt: 0,
-      });
+      activeBatchCountRef.current += 1;
+      const query = encodeURIComponent(batchIds.join(','));
 
-      fetch(`${API_BASE_URL}/api/packs/${selectedPackId}/preview`)
-        .then((res) => {
-          if (!res.ok) {
-            throw new Error(`Preview request failed: ${res.status}`);
-          }
-          return res.json();
-        })
-        .then((data) => {
-          const photos = normalizePhotos(data);
-          if (photos.length === 0) {
-            const previousMeta = metaRef.current.get(selectedPackId);
-            const attempts = (previousMeta?.attempts ?? 0) + 1;
-            const retryDelay = computeRetryDelay(
-              EMPTY_RETRY_BASE_DELAY_MS,
-              EMPTY_RETRY_MAX_DELAY_MS,
-              attempts
+      fetch(`${API_BASE_URL}/api/packs/previews?ids=${query}`)
+        .then(async (res) => {
+          if (res.status === 404) {
+            // Backward compatibility fallback if server doesn't have batch route yet
+            const entries = await Promise.all(
+              batchIds.map(async (id) => {
+                try {
+                  const singleRes = await fetch(`${API_BASE_URL}/api/packs/${id}/preview`);
+                  if (!singleRes.ok) return [id, null];
+                  const payload = await singleRes.json();
+                  return [id, normalizePhotos(payload)];
+                } catch {
+                  return [id, null];
+                }
+              })
             );
-            metaRef.current.set(selectedPackId, {
-              state: 'empty',
-              attempts,
-              nextRetryAt: Date.now() + retryDelay,
+            return Object.fromEntries(entries);
+          }
+          if (!res.ok) {
+            throw new Error(`Batch preview request failed: ${res.status}`);
+          }
+          const payload = await res.json();
+          return payload?.previews && typeof payload.previews === 'object' ? payload.previews : {};
+        })
+        .then((previewsMap) => {
+          const loadedUpdates = {};
+          for (const id of batchIds) {
+            const rawPhotos = previewsMap[id];
+            if (rawPhotos === null || rawPhotos === undefined) {
+              markPackFailure(id, false);
+              continue;
+            }
+            const photos = normalizePhotos(rawPhotos);
+            if (photos.length === 0) {
+              markPackFailure(id, true);
+              continue;
+            }
+            metaRef.current.set(id, {
+              state: 'loaded',
+              attempts: metaRef.current.get(id)?.attempts ?? 0,
+              nextRetryAt: 0,
             });
-            // Keep retrying in background so packs can recover from transient empty previews.
-            const queuedPriority = pendingRef.current.get(selectedPackId) ?? PRIORITY_LOW;
-            pendingRef.current.set(selectedPackId, Math.max(queuedPriority, PRIORITY_LOW));
-            return;
+            loadedUpdates[id] = photos;
           }
-          metaRef.current.set(selectedPackId, {
-            state: 'loaded',
-            attempts: metaRef.current.get(selectedPackId)?.attempts ?? 0,
-            nextRetryAt: 0,
-          });
-          if (mountedRef.current) {
-            setPreviews((prev) => ({ ...prev, [selectedPackId]: photos }));
+          if (mountedRef.current && Object.keys(loadedUpdates).length > 0) {
+            setPreviews((prev) => ({ ...prev, ...loadedUpdates }));
           }
-          warmImageCache(photos);
         })
         .catch(() => {
-          const previousMeta = metaRef.current.get(selectedPackId);
-          const attempts = (previousMeta?.attempts ?? 0) + 1;
-          const retryDelay = computeRetryDelay(RETRY_BASE_DELAY_MS, RETRY_MAX_DELAY_MS, attempts);
-          metaRef.current.set(selectedPackId, {
-            state: 'failed',
-            attempts,
-            nextRetryAt: Date.now() + retryDelay,
-          });
-          // Keep retrying progressively in background until success.
-          const queuedPriority = pendingRef.current.get(selectedPackId) ?? PRIORITY_LOW;
-          pendingRef.current.set(selectedPackId, Math.max(queuedPriority, PRIORITY_LOW));
+          for (const id of batchIds) {
+            markPackFailure(id, false);
+          }
         })
         .finally(() => {
-          activeCountRef.current = Math.max(0, activeCountRef.current - 1);
-          if (mountedRef.current) scheduleProcess(0);
+          activeBatchCountRef.current = Math.max(0, activeBatchCountRef.current - 1);
+          if (mountedRef.current && pendingRef.current.size > 0) {
+            scheduleProcess(BATCH_WINDOW_MS);
+          }
         });
     }
   };
@@ -237,17 +263,16 @@ export function usePackPreviews() {
 
   /**
    * Fetch preview photos for a saved custom pack directly from iNaturalist.
-   * @param {string} savedPackId  Unique id of the saved pack (e.g. "saved_xxx")
-   * @param {number[]} taxaIds    Taxa IDs from savedPack.filters.includedTaxa
    */
   const loadSavedPackPreview = useCallback((savedPackId, taxaIds) => {
     if (!savedPackId || !Array.isArray(taxaIds) || taxaIds.length === 0) return;
 
     const meta = metaRef.current.get(savedPackId);
-    if (meta && (meta.state === 'loaded' || meta.state === 'loading')) return;
+    if (meta && (meta.state === 'loaded' || meta.state === 'loading' || meta.state === 'error')) {
+      return;
+    }
 
     metaRef.current.set(savedPackId, { state: 'loading', attempts: 0, nextRetryAt: 0 });
-
     const ids = taxaIds.slice(0, 4).join(',');
 
     fetch(`https://api.inaturalist.org/v1/taxa/${ids}`)
@@ -264,7 +289,6 @@ export function usePackPreviews() {
 
         metaRef.current.set(savedPackId, { state: 'loaded', attempts: 1, nextRetryAt: 0 });
         if (photos.length > 0) {
-          warmImageCache(photos);
           setPreviews((prev) => ({ ...prev, [savedPackId]: photos }));
         }
       })

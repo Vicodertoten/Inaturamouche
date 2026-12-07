@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import { createApp } from '../../server/app.js';
+import {
+  flushPackPreviewStore,
+  hydratePackPreviewsFromDisk,
+  resetPackPreviewCacheForTests,
+} from '../../server/routes/pack-preview.js';
 
 let server;
 let baseUrl;
@@ -205,4 +213,72 @@ integrationTest('GET /api/packs/home applies region_override over region', async
   assert.ok(nearYou);
   assert.ok(nearYou.packs.length > 0);
   assert.equal(nearYou.packs[0].region, 'belgium');
+});
+
+integrationTest('GET /api/packs/previews batches multiple packs and hydrates from disk', async () => {
+  const originalFetch = globalThis.fetch;
+  let inatCalls = 0;
+  resetPackPreviewCacheForTests();
+
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith(baseUrl)) return originalFetch(url, opts);
+    inatCalls++;
+    return {
+      ok: true,
+      status: 200,
+      headers: new Map([['content-type', 'application/json']]),
+      json: async () => ({
+        results: [
+          {
+            taxon: {
+              id: 100 + inatCalls,
+              name: `Bird ${inatCalls}`,
+              preferred_common_name: `Oiseau ${inatCalls}`,
+              default_photo: {
+                small_url: `https://static.inaturalist.org/photos/${1000 + inatCalls}/small.jpg`,
+                attribution: 'CC-BY',
+              },
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'inatura-pack-previews-'));
+  const storeFile = path.join(tmpDir, 'pack-previews.json');
+
+  try {
+    const res1 = await originalFetch(`${baseUrl}/api/packs/previews?ids=world_birds,europe_birds,custom`);
+    assert.equal(res1.status, 200);
+    const body1 = await res1.json();
+    assert.ok(Array.isArray(body1.previews?.world_birds));
+    assert.equal(body1.previews.world_birds.length, 1);
+    assert.ok(Array.isArray(body1.previews?.europe_birds));
+    assert.equal(body1.previews.europe_birds.length, 1);
+    assert.equal(body1.previews?.custom, undefined);
+    assert.equal(inatCalls, 2);
+
+    // Second request must be a pure cache HIT (0 extra iNat calls)
+    const res2 = await originalFetch(`${baseUrl}/api/packs/previews?ids=world_birds,europe_birds`);
+    assert.equal(res2.status, 200);
+    assert.equal(res2.headers.get('x-preview-cache'), 'HIT');
+    assert.equal(inatCalls, 2);
+
+    // Persist to disk, wipe memory, rehydrate from disk, and confirm 0 iNat calls
+    await flushPackPreviewStore({ storeFile });
+    resetPackPreviewCacheForTests();
+    const stats = await hydratePackPreviewsFromDisk({ enabled: true, storeFile });
+    assert.equal(stats.loaded, 2);
+    assert.equal(stats.fresh, 2);
+
+    const res3 = await originalFetch(`${baseUrl}/api/packs/previews?ids=world_birds,europe_birds`);
+    assert.equal(res3.status, 200);
+    assert.equal(res3.headers.get('x-preview-cache'), 'HIT');
+    assert.equal(inatCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetPackPreviewCacheForTests();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });
