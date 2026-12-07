@@ -237,63 +237,39 @@ describe('RoundSummaryModal', () => {
     expect(screen.queryByText('Conseil générique')).not.toBeInTheDocument();
   });
 
-  it('keeps the brief confidence badge when the full explanation falls back', async () => {
-    fetchExplanationMock
-      .mockResolvedValueOnce({
-        mode: 'brief',
-        confidence: 'model_guided',
-        fallback: false,
-        trace_id: 'trace-brief',
-        pair_key: 'round-1:1:2:brief',
-        brief: {
-          displayText: 'Compare la silhouette droite et le bec crochu.',
-          keyDifference: 'Silhouette droite et bec crochu',
-          whyTempting: 'allure trapue proche au premier regard',
-          nextLookFor: 'un long cou et un bec crochu',
-          support: {
-            level: 'model_guided',
-            sourceIds: ['inat-desc-1'],
-          },
-          supportByField: {
-            keyDifference: ['inat-desc-1'],
-            whyTempting: [],
-            nextLookFor: ['inat-desc-1'],
-          },
+  it('hides the removed full photo analysis button (single AI mode)', async () => {
+    fetchExplanationMock.mockResolvedValueOnce({
+      mode: 'brief',
+      confidence: 'model_guided',
+      fallback: false,
+      trace_id: 'trace-brief',
+      pair_key: 'round-1:1:2:brief',
+      brief: {
+        displayText: 'Compare la silhouette droite et le bec crochu.',
+        keyDifference: 'Silhouette droite et bec crochu',
+        whyTempting: 'allure trapue proche au premier regard',
+        nextLookFor: 'un long cou et un bec crochu',
+        support: {
+          level: 'model_guided',
+          sourceIds: ['inat-desc-1'],
         },
-        sources: [
-          {
-            id: 'inat-desc-1',
-            provider: 'inaturalist',
-            kind: 'description',
-            label: 'Grand Cormoran — iNaturalist',
-            url: 'https://www.inaturalist.org/taxa/1',
-            snippet: 'Silhouette droite, bec crochu, cou long.',
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        mode: 'full',
-        confidence: 'fallback',
-        fallback: true,
-        trace_id: 'trace-full',
-        pair_key: 'round-1:1:2:full',
-        full: {
-          photoSummary: 'Je n’ai pas pu analyser cette photo de façon fiable.',
-          observedClues: [],
-          whyThisPhotoCouldMislead: 'Cette image ne permet pas une lecture assez sûre.',
-          nextCheck: 'Garde le repère rapide et reviens à un détail structurel net.',
-          caution: 'Analyse photo indisponible pour cette image.',
-          support: { level: 'unavailable', sourceIds: [] },
-          supportByField: {
-            photoSummary: [],
-            observedClues: [],
-            whyThisPhotoCouldMislead: [],
-            nextCheck: [],
-            caution: [],
-          },
+        supportByField: {
+          keyDifference: ['inat-desc-1'],
+          whyTempting: [],
+          nextLookFor: ['inat-desc-1'],
         },
-        sources: [],
-      });
+      },
+      sources: [
+        {
+          id: 'inat-desc-1',
+          provider: 'inaturalist',
+          kind: 'description',
+          label: 'Grand Cormoran — iNaturalist',
+          url: 'https://www.inaturalist.org/taxa/1',
+          snippet: 'Silhouette droite, bec crochu, cou long.',
+        },
+      ],
+    });
 
     render(
       <RoundSummaryModal
@@ -309,164 +285,6 @@ describe('RoundSummaryModal', () => {
       expect(screen.getByText('Sources cohérentes')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Analyser cette photo/i }));
-
-    await waitFor(() => {
-      expect(trackMetricMock).toHaveBeenCalledWith(
-        'explanation_full_loaded',
-        expect.objectContaining({
-          confidence: 'unavailable',
-        })
-      );
-    });
-
-    expect(screen.getByText('Sources cohérentes')).toBeInTheDocument();
-  });
-
-  it('ignores stale full responses from a previous round', async () => {
-    const deferredFull = createDeferred();
-    fetchExplanationMock
-      .mockResolvedValueOnce({
-        mode: 'brief',
-        confidence: 'grounded',
-        fallback: false,
-        trace_id: 'trace-brief-1',
-        pair_key: 'round-1:1:2:brief',
-        brief: {
-          displayText: 'Compare la silhouette droite et le bec crochu.',
-          keyDifference: 'Silhouette droite et bec crochu',
-          whyTempting: 'allure trapue proche au premier regard',
-          nextLookFor: 'un long cou et un bec crochu',
-          support: {
-            level: 'grounded',
-            sourceIds: ['inat-desc-1'],
-          },
-          supportByField: {
-            keyDifference: ['inat-desc-1'],
-            whyTempting: [],
-            nextLookFor: ['inat-desc-1'],
-          },
-        },
-        sources: [],
-      })
-      .mockImplementationOnce(() => deferredFull.promise)
-      .mockResolvedValueOnce({
-        mode: 'brief',
-        confidence: 'grounded',
-        fallback: false,
-        trace_id: 'trace-brief-2',
-        pair_key: 'round-2:3:4:brief',
-        brief: {
-          displayText: 'Compare la queue et la plaque frontale.',
-          keyDifference: 'Queue courte et plaque frontale',
-          whyTempting: 'contraste noir et blanc proche au premier regard',
-          nextLookFor: 'une plaque frontale bien blanche',
-          support: {
-            level: 'grounded',
-            sourceIds: ['inat-desc-3'],
-          },
-          supportByField: {
-            keyDifference: ['inat-desc-3'],
-            whyTempting: [],
-            nextLookFor: ['inat-desc-3'],
-          },
-        },
-        sources: [],
-      });
-
-    const { rerender } = render(
-      <RoundSummaryModal
-        status="lose"
-        question={question}
-        userAnswer={userAnswer}
-        onNext={() => {}}
-        explanationContext={{ correctId: 1, wrongId: 2 }}
-      />
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Compare la silhouette droite et le bec crochu.')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Analyser cette photo/i }));
-
-    expect(fetchExplanationMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        mode: 'full',
-        imageContext: expect.objectContaining({
-          source: 'round_photo',
-          url: 'https://static.inaturalist.org/photos/1/small.jpeg',
-          downscaled: true,
-          inputBucket: '<=384-target',
-        }),
-      })
-    );
-
-    const nextQuestion = {
-      ...question,
-      round_id: 'round-2',
-      bonne_reponse: {
-        ...question.bonne_reponse,
-        id: 3,
-        name: 'Fulica atra',
-        preferred_common_name: 'Foulque macroule',
-      },
-    };
-    const nextUserAnswer = {
-      ...userAnswer,
-      id: 4,
-      name: 'Pica pica',
-      preferred_common_name: 'Pie bavarde',
-    };
-
-    rerender(
-      <RoundSummaryModal
-        status="lose"
-        question={nextQuestion}
-        userAnswer={nextUserAnswer}
-        onNext={() => {}}
-        explanationContext={{ correctId: 3, wrongId: 4 }}
-      />
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Compare la queue et la plaque frontale.')).toBeInTheDocument();
-    });
-
-    deferredFull.resolve({
-      mode: 'full',
-      confidence: 'grounded',
-      fallback: false,
-      trace_id: 'trace-full-stale',
-      pair_key: 'round-1:1:2:full',
-      full: {
-        photoSummary: 'Ancienne analyse photo stale.',
-        observedClues: ['Ancien indice'],
-        whyThisPhotoCouldMislead: 'Ancienne raison',
-        nextCheck: 'Ancien détail',
-        caution: '',
-        support: { level: 'photo_grounded', sourceIds: ['inat-desc-1'] },
-        supportByField: {
-          photoSummary: ['inat-desc-1'],
-          observedClues: ['inat-desc-1'],
-          whyThisPhotoCouldMislead: ['inat-desc-1'],
-          nextCheck: ['inat-desc-1'],
-          caution: [],
-        },
-      },
-      sources: [],
-    });
-
-    await waitFor(() => {
-      expect(trackMetricMock).toHaveBeenCalledWith(
-        'explanation_render_ignored_stale',
-        expect.objectContaining({
-          mode: 'full',
-        })
-      );
-    });
-
-    expect(screen.queryByText('Ancienne analyse photo stale.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Analyser cette photo/i })).not.toBeInTheDocument();
   });
 });

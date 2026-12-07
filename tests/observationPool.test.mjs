@@ -12,7 +12,7 @@ import {
 } from '../server/services/observationPoolStore.js';
 import { buildWarmupPoolParams, WARMUP_PRIORITY_PACK_IDS } from '../server/services/warmup.js';
 import { findPackById } from '../server/packs/index.js';
-import { config } from '../server/config/index.js';
+import { config, getMediaLicenseParams } from '../server/config/index.js';
 import { buildCacheKey } from '../lib/quiz-utils.js';
 import { SmartCache } from '../lib/smart-cache.js';
 import { questionCache } from '../server/cache/questionCache.js';
@@ -105,6 +105,7 @@ test('warmup prioritizes popular bird packs and matches quiz cache keys', () => 
     per_page: config.obsPerPage,
     locale: 'fr',
     ...(pack.api_params || {}),
+    ...getMediaLicenseParams({ includeSounds: false }),
   });
 
   assert.equal(warmupKey, quizKey);

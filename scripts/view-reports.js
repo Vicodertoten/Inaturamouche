@@ -4,8 +4,6 @@
 // Usage: REPORTS_READ_TOKEN=... node scripts/view-reports.js
 // Optional: REPORTS_BASE_URL=https://api.example.com node scripts/view-reports.js
 
-import fetch from 'node-fetch';
-
 const SERVER_URL = (process.env.REPORTS_BASE_URL || 'http://localhost:3001').replace(/\/+$/, '');
 const REPORTS_READ_TOKEN = process.env.REPORTS_READ_TOKEN || process.env.REPORTS_TOKEN;
 

@@ -12,9 +12,10 @@ import { trackMetric } from '../services/metrics';
 const supportsLazyLoading =
   typeof HTMLImageElement !== 'undefined' && 'loading' in HTMLImageElement.prototype;
 const runtimeEnv = typeof import.meta !== 'undefined' ? import.meta.env || {} : {};
-const FULL_EXPLANATION_ENABLED = runtimeEnv.PROD
-  ? runtimeEnv.VITE_AI_EXPLANATION_FULL_ENABLED === 'true'
-  : runtimeEnv.VITE_AI_EXPLANATION_FULL_ENABLED !== 'false';
+const AI_EXPLAIN_ENABLED = runtimeEnv.PROD
+  ? runtimeEnv.VITE_AI_EXPLAIN_ENABLED === 'true'
+  : runtimeEnv.MODE === 'test' || runtimeEnv.VITE_AI_EXPLAIN_ENABLED === 'true';
+const FULL_EXPLANATION_ENABLED = false;
 
 const getObservationImageUrl = (taxon) => {
   if (!taxon) return null;
@@ -198,7 +199,7 @@ const buildUnavailablePhotoFull = ({ language }) => {
   };
 };
 
-const normalizeExplanationPayload = ({ data, language, correctName, wrongName }) => {
+const normalizeExplanationPayload = ({ data, language, correctName }) => {
   const normalizedSources = normalizeAiSources(data?.sources);
   const confidence = data?.confidence || (data?.fallback ? 'fallback' : 'grounded');
   const legacyExplanation = trimText(data?.explanation);
@@ -628,7 +629,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
 
   useEffect(() => {
     let isActive = true;
-    if (isWin || !explanationCorrectId || !explanationWrongId) return () => {};
+    if (!AI_EXPLAIN_ENABLED || isWin || !explanationCorrectId || !explanationWrongId) return () => {};
     const requestPairKey = `${pairBaseKey}:brief`;
     const requestId = ++briefRequestRef.current;
 
@@ -926,6 +927,8 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
     lang,
     masteryBucket,
     pairBaseKey,
+    pedagogyFallbackNames.correctName,
+    pedagogyFallbackNames.wrongName,
     question?.round_id,
     roundPhotoAnalysisUrl,
     roundPhotoMeta?.height,

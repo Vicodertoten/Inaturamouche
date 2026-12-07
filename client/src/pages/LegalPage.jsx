@@ -25,7 +25,7 @@ const LegalPage = () => {
       <section className="legal-section" id="mentions">
         <h2>{t('legal.legal_notice_title', {}, 'Mentions légales')}</h2>
         <p>{t('legal.project_description', {}, "Inaturamouche est un projet éducatif open source à but non lucratif visant à sensibiliser le public à la biodiversité. Ce projet n'est affilié à aucune entreprise commerciale.")}</p>
-        <p>{t('legal.hosting', {}, "L'application est hébergée par Netlify (front-end) et Fly.io (API). Aucune donnée personnelle n'est collectée par ces hébergeurs au-delà des journaux de serveur standard.")}</p>
+        <p>{t('legal.hosting', {}, "L'application est hébergée par Cloudflare Pages (front-end) et Fly.io (API). Aucune donnée personnelle n'est collectée par ces hébergeurs au-delà des journaux de serveur standard.")}</p>
       </section>
 
       {/* ── CGU ── */}

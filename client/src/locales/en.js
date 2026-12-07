@@ -1338,7 +1338,7 @@ const en = {
     page_title: 'Legal notice',
     legal_notice_title: 'Legal notice',
     project_description: 'Inaturamouche is an open source non-profit educational project aimed at raising public awareness of biodiversity. This project is not affiliated with any commercial enterprise.',
-    hosting: 'The application is hosted by Netlify (front-end) and Fly.io (API). No personal data is collected by these hosts beyond standard server logs.',
+    hosting: 'The application is hosted by Cloudflare Pages (front-end) and Fly.io (API). No personal data is collected by these hosts beyond standard server logs.',
     terms_title: 'Terms of Use',
     terms_intro: 'By using Inaturamouche, you agree to the following terms:',
     terms_1: 'The application is provided "as is" without warranty of any kind.',

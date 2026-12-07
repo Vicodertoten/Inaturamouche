@@ -24,7 +24,7 @@ export const quizSchema = z.object({
   question_index: z.coerce.number().int().min(0).max(50).optional(),
   locale: localeSchema,
   media_type: z.enum(['images', 'sounds', 'both']).optional(),
-  game_mode: z.enum(['easy', 'hard', 'riddle', 'taxonomic']).optional(),
+  game_mode: z.enum(['easy', 'hard']).optional(),
   client_session_id: z.string().optional(),
 });
 
@@ -64,6 +64,8 @@ export const placesSchema = z.object({
   per_page: z.coerce.number().min(1).max(25).default(15),
 });
 
+const NUMERIC_ID_RE = /^\d{1,12}$/;
+
 const csvIds = (maxItems, { allowEmpty = false } = {}) => {
   const minItems = allowEmpty ? 0 : 1;
   return z
@@ -78,6 +80,9 @@ const csvIds = (maxItems, { allowEmpty = false } = {}) => {
     )
     .refine((list) => list.length >= minItems && list.length <= maxItems, {
       message: `Entre ${minItems} et ${maxItems} identifiants sont requis`,
+    })
+    .refine((list) => list.every((id) => NUMERIC_ID_RE.test(id)), {
+      message: 'Les identifiants doivent être strictement numériques',
     });
 };
 

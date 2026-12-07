@@ -8,8 +8,23 @@ const DEFAULT_CORS_ORIGINS = [
   'http://localhost:5173',
   'https://inaturaquizz.com',
   'https://www.inaturaquizz.com',
-  'https://inaturamouche.netlify.app',
 ];
+
+export const MEDIA_LICENSE_PRESETS = Object.freeze({
+  cc_non_commercial: 'cc0,cc-by,cc-by-sa,cc-by-nc,cc-by-nc-sa',
+  cc_commercial: 'cc0,cc-by,cc-by-sa',
+});
+
+function resolveMediaLicenseMode(rawValue) {
+  const normalized = String(rawValue || '').trim().toLowerCase();
+  if (normalized === 'cc_commercial' || normalized === 'commercial') {
+    return 'cc_commercial';
+  }
+  return 'cc_non_commercial';
+}
+
+const mediaLicenseMode = resolveMediaLicenseMode(process.env.MEDIA_LICENSE_MODE);
+const resolvedMediaLicenses = MEDIA_LICENSE_PRESETS[mediaLicenseMode];
 
 function normalizeOrigin(value) {
   if (typeof value !== 'string') return '';
@@ -73,8 +88,14 @@ export const config = {
     max: 24 * 60 * 60 * 1000,
   }),
   
-  // Proxy
+  // Proxy & Cloudflare origin lock
   trustProxyList: process.env.TRUST_PROXY_LIST || 'loopback,uniquelocal',
+  originVerifySecret: String(process.env.ORIGIN_VERIFY_SECRET || '').trim(),
+
+  // Media licensing (CC strict, switchable to commercial-safe via MEDIA_LICENSE_MODE=cc_commercial)
+  mediaLicenseMode,
+  inatPhotoLicenses: resolvedMediaLicenses,
+  inatSoundLicenses: resolvedMediaLicenses,
 
   // CORS
   corsOrigins: parseCsvList(rawCorsOrigins, DEFAULT_CORS_ORIGINS),
@@ -89,17 +110,11 @@ export const config = {
   inatBackoffBaseMs: parseIntWithFallback(process.env.INAT_BACKOFF_BASE_MS, 350, { min: 50, max: 5000 }),
   inatBackoffMaxMs: parseIntWithFallback(process.env.INAT_BACKOFF_MAX_MS, 6000, { min: 300, max: 60000 }),
 
-  // AI Service
+  // AI Service (single mode; disabled by default in production until v2 redesign)
   aiApiKey: process.env.AI_API_KEY,
-  aiEnabled: parseBoolean(process.env.AI_ENABLED, true),
-  aiExplanationFullEnabled: parseBoolean(
-    process.env.AI_EXPLANATION_FULL_ENABLED,
-    process.env.NODE_ENV !== 'production'
-  ),
-  aiExplanationFullImageAware: parseBoolean(
-    process.env.AI_EXPLANATION_FULL_IMAGE_AWARE,
-    process.env.NODE_ENV !== 'production'
-  ),
+  aiEnabled: parseBoolean(process.env.AI_ENABLED, process.env.NODE_ENV !== 'production'),
+  aiExplanationFullEnabled: false,
+  aiExplanationFullImageAware: false,
   explainRateLimitPerMinute: parseIntWithFallback(process.env.EXPLAIN_RATE_LIMIT_PER_MINUTE, 20, { min: 1, max: 200 }),
   explainDailyQuotaPerIp: parseIntWithFallback(process.env.EXPLAIN_DAILY_QUOTA_PER_IP, 200, { min: 1, max: 5000 }),
 
@@ -124,11 +139,11 @@ export const config = {
     min: 24,
     max: 24 * 90,
   }),
-  metricsMaxApiEvents: parseIntWithFallback(process.env.METRICS_MAX_API_EVENTS, 200000, {
+  metricsMaxApiEvents: parseIntWithFallback(process.env.METRICS_MAX_API_EVENTS, 25000, {
     min: 1000,
     max: 2000000,
   }),
-  metricsMaxClientEvents: parseIntWithFallback(process.env.METRICS_MAX_CLIENT_EVENTS, 100000, {
+  metricsMaxClientEvents: parseIntWithFallback(process.env.METRICS_MAX_CLIENT_EVENTS, 25000, {
     min: 1000,
     max: 1000000,
   }),
@@ -192,14 +207,14 @@ export const config = {
     max: 1000 * 60 * 60 * 4,
   }),
   
-  // Cache limits
-  maxCacheEntries: parseIntWithFallback(process.env.MAX_QUESTION_CACHE_ENTRIES, 500, { min: 50, max: 20000 }),
-  maxTaxonDetailsCache: parseIntWithFallback(process.env.MAX_TAXON_DETAILS_CACHE_ENTRIES, 12000, {
+  // Cache limits (sized safely for 512MB VM without swap)
+  maxCacheEntries: parseIntWithFallback(process.env.MAX_QUESTION_CACHE_ENTRIES, 150, { min: 50, max: 20000 }),
+  maxTaxonDetailsCache: parseIntWithFallback(process.env.MAX_TAXON_DETAILS_CACHE_ENTRIES, 5000, {
     min: 1000,
     max: 200000,
   }),
   maxSelectionStates: parseIntWithFallback(process.env.MAX_SELECTION_STATES, 1200, { min: 100, max: 20000 }),
-  maxSimilarSpeciesCache: parseIntWithFallback(process.env.MAX_SIMILAR_SPECIES_CACHE_ENTRIES, 5000, {
+  maxSimilarSpeciesCache: parseIntWithFallback(process.env.MAX_SIMILAR_SPECIES_CACHE_ENTRIES, 2000, {
     min: 200,
     max: 100000,
   }),
@@ -260,12 +275,26 @@ export const config = {
   
   // Lure thresholds (profondeur LCA normalisée)
   easyLureMinCloseness: 0.82,
-  riddleLureMinCloseness: 0.76,
   
   // Circuit breaker
   inatCircuitFailureThreshold: 3,
   inatCircuitCooldownMs: 15000,
   inatCircuitHalfOpenMax: 1,
 };
+
+/**
+ * Build iNaturalist CC license query parameters for observations / species_counts.
+ * Respects `MEDIA_LICENSE_MODE` (`cc_non_commercial` | `cc_commercial`).
+ *
+ * @param {{ includeSounds?: boolean, mode?: 'cc_non_commercial' | 'cc_commercial' }} [opts]
+ * @returns {{ photo_license: string, sound_license?: string }}
+ */
+export function getMediaLicenseParams({ includeSounds = false, mode } = {}) {
+  const effectiveMode = mode ? resolveMediaLicenseMode(mode) : config.mediaLicenseMode;
+  const licenses = MEDIA_LICENSE_PRESETS[effectiveMode];
+  return includeSounds
+    ? { photo_license: licenses, sound_license: licenses }
+    : { photo_license: licenses };
+}
 
 export default config;

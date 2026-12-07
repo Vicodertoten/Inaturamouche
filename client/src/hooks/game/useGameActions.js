@@ -242,6 +242,7 @@ export function useGameActions({
       maxQuestions: nextMaxQuestions,
       mediaType: nextMediaType,
       gameMode: nextGameMode,
+      packId: nextPackId,
       seed,
       seed_session,
       isChallenge = false,
@@ -284,7 +285,7 @@ export function useGameActions({
         mode: forcedGameMode || gameMode || 'easy',
         max_questions: Number.isInteger(forcedMaxQuestions) ? forcedMaxQuestions : null,
         media_type: nextMediaType || null,
-        pack_id: activePackId || null,
+        pack_id: nextPackId || activePackId || null,
         player_level: getLevelFromXp(profile?.xp || 0),
         review: Boolean(review),
         is_challenge: Boolean(isChallenge),
@@ -728,6 +729,33 @@ export function useGameActions({
       validationResult = null,
     } = {}) => {
       const activeQuestion = resolvedQuestion || question;
+      if (roundMeta?.skippedExpired) {
+        const hasLimit = hasQuestionLimit(maxQuestions);
+        if (!hasLimit || questionCount < maxQuestions) {
+          const isNextFresh =
+            nextQuestion &&
+            (!nextQuestion.round_expires_at || Number(nextQuestion.round_expires_at) > Date.now() + 30000);
+          if (isNextFresh) {
+            setQuestion(nextQuestion);
+            setNextQuestion(null);
+            fetchQuestion(true);
+          } else {
+            setQuestion(null);
+            setNextQuestion(null);
+            fetchQuestion();
+          }
+        } else {
+          finalizeGame({
+            finalCorrectAnswers: sessionStats.correctAnswers,
+            finalScore: score,
+            finalCorrectSpecies: sessionCorrectSpecies,
+            finalMissedSpecies: sessionMissedSpecies,
+            speciesEntries: sessionSpeciesData,
+          });
+        }
+        return;
+      }
+
       const resolvedAnswer = activeQuestion?.bonne_reponse || validationResult?.correct_answer || null;
       if (!activeQuestion || !resolvedAnswer?.id) return;
 

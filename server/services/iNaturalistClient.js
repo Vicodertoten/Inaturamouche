@@ -123,8 +123,6 @@ export async function fetchJSON(
   }
   let attempt = 0;
   while (true) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const startedAt = Date.now();
     const requestMeta = {
       requestId,
@@ -132,8 +130,11 @@ export async function fetchJSON(
       url: urlObj.toString(),
       attempt,
     };
+    let timer = null;
     try {
       const releaseSlot = await acquireInatSlot();
+      const controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), timeoutMs);
       let response;
       try {
         response = await fetch(urlObj, {
@@ -144,9 +145,10 @@ export async function fetchJSON(
           },
         });
       } finally {
+        clearTimeout(timer);
+        timer = null;
         releaseSlot();
       }
-      clearTimeout(timer);
       if (!response.ok) {
         const isRateLimited = response.status === 429;
         const retryBudget = isRateLimited ? Math.min(retries, MAX_429_RETRIES) : retries;
@@ -216,13 +218,21 @@ export async function fetchInatJSON(url, params = {}, options = {}) {
     inatCircuitBreaker.recordSuccess();
     return data;
   } catch (err) {
-    if (shouldTripCircuit(err)) inatCircuitBreaker.recordFailure();
+    if (shouldTripCircuit(err)) {
+      inatCircuitBreaker.recordFailure();
+    } else if (err?.status && err.status >= 400 && err.status < 500) {
+      // Upstream answered cleanly with a 4xx (not 429): service is reachable.
+      inatCircuitBreaker.recordSuccess();
+    } else {
+      inatCircuitBreaker.recordNeutral();
+    }
     throw err;
   }
 }
 
 /**
- * Fetches similar species from iNaturalist API with strict timeout and aggressive caching.
+ * Fetches similar species from iNaturalist API through the regulated client
+ * (semaphore + circuit breaker + User-Agent + clean timeout).
  * Returns empty array on timeout or error (silent fallback).
  * @param {string|number} taxonId
  * @param {number} timeoutMs
@@ -232,36 +242,18 @@ export async function fetchSimilarSpeciesWithTimeout(taxonId, timeoutMs = 900) {
   if (!taxonId) return [];
 
   try {
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('Similar species API timeout')), timeoutMs);
-    });
-
-    const fetchPromise = (async () => {
-      const url = new URL('https://api.inaturalist.org/v1/identifications/similar_species');
-      url.searchParams.set('taxon_id', String(taxonId));
-      const res = await fetch(url.toString(), {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined,
-      });
-      let data = {};
-      try {
-        data = await res.json();
-      } catch (_) {
-        return [];
-      }
-      if (!res.ok) return [];
-      return Array.isArray(data.results)
-        ? data.results
-        : Array.isArray(data.similar_species)
-          ? data.similar_species
-          : [];
-    })();
-
-    const results = await Promise.race([fetchPromise, timeoutPromise]);
-
-    return results;
-  } catch (error) {
-    // Silent fallback on timeout or error
+    const data = await fetchInatJSON(
+      'https://api.inaturalist.org/v1/identifications/similar_species',
+      { taxon_id: String(taxonId) },
+      { timeoutMs, retries: 0, label: 'similar-species' }
+    );
+    return Array.isArray(data?.results)
+      ? data.results
+      : Array.isArray(data?.similar_species)
+        ? data.similar_species
+        : [];
+  } catch {
+    // Silent fallback on timeout, circuit open, or error
     return [];
   }
 }

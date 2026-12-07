@@ -15,18 +15,15 @@ import {
 } from './selectionState.js';
 import { buildLures } from './lureBuilder.js';
 import { getFullTaxaDetails, getTaxonName } from './iNaturalistClient.js';
-import { buildTaxonomicAscension } from './taxonomicAscension.js';
 import { selectionStateCache, getOrCreateMutex, questionQueueCache } from '../cache/selectionCache.js';
 import taxonDetailsCache from '../cache/taxonDetailsCache.js';
 import { nextEligibleTaxonId, pickRelaxedTaxon, makeChoiceLabels, buildTimingData } from '../utils/helpers.js';
 import { config } from '../config/index.js';
-import { generateRiddle } from './aiService.js';
-import { SCORE_PER_RANK, HARD_BASE_POINTS } from '../../shared/scoring.js';
+import { HARD_BASE_POINTS } from '../../shared/scoring.js';
 
 const { questionQueueSize: QUESTION_QUEUE_SIZE } = config;
 const { quizChoices: QUIZ_CHOICES } = config;
 const HARD_DEFAULT_MAX_GUESSES = 3;
-const TAXONOMIC_DEFAULT_MAX_HINTS = 1;
 
 /**
  * Build deduplicated choice labels for easy mode.
@@ -391,12 +388,8 @@ export async function buildQuizQuestion({
     err.status = 503;
     throw err;
   }
-  rememberObservation(selectionState, targetObservation.id);
   marks.pickedTarget = performance.now();
-  const isTaxonomicMode = gameMode === 'taxonomic';
   const isHardMode = gameMode === 'hard';
-  let taxonomicSteps = null;
-  let taxonomicMeta = null;
   let details = new Map();
   let choiceTaxaInfo = [];
   let choiceIdsInOrder = [];
@@ -405,8 +398,9 @@ export async function buildQuizQuestion({
   let shuffledChoices = [];
   let choix_mode_facile = [];
   let choix_mode_facile_ids = [];
+  let selectedLureIds = [];
 
-  if (!isTaxonomicMode && !isHardMode) {
+  if (!isHardMode) {
     const hasExplicitTaxa = Boolean(params?.taxon_id);
     // Only exclude a small window of upcoming targets from lures to avoid
     // "spoiling" future questions.  For small pools (e.g. list packs like
@@ -453,17 +447,9 @@ export async function buildQuizQuestion({
       throw err;
     }
     marks.builtLures = performance.now();
+    selectedLureIds = lures.map((lure) => String(lure.taxonId));
 
-    // Persist lure usage for diversity and recent cooldown windows.
-    if (selectionState.lureUsageCount) {
-      for (const lure of lures) {
-        const tid = String(lure.taxonId);
-        selectionState.lureUsageCount.set(tid, (selectionState.lureUsageCount.get(tid) || 0) + 1);
-      }
-    }
-    pushLureCooldown(cacheEntry, selectionState, lures.map((lure) => String(lure.taxonId)));
-
-    choiceIdsInOrder = [String(targetTaxonId), ...lures.map((l) => String(l.taxonId))];
+    choiceIdsInOrder = [String(targetTaxonId), ...selectedLureIds];
     const fallbackDetails = new Map();
     fallbackDetails.set(String(targetTaxonId), targetObservation?.taxon || {});
     for (const lure of lures) {
@@ -534,20 +520,6 @@ export async function buildQuizQuestion({
       details.set(String(targetTaxonId), fallbackDetails.get(String(targetTaxonId)) || {});
     }
     marks.builtLures = performance.now();
-  } else {
-    const ascensionData = await buildTaxonomicAscension({
-      pool: cacheEntry,
-      targetTaxonId,
-      locale,
-      rng: questionRng,
-      logger,
-      requestId,
-      taxonDetailsCache,
-    });
-    taxonomicSteps = ascensionData.steps;
-    taxonomicMeta = ascensionData.meta;
-    details = ascensionData.detailMap;
-    marks.builtLures = performance.now();
   }
   const correct = details.get(String(targetTaxonId));
   if (!correct) {
@@ -556,15 +528,9 @@ export async function buildQuizQuestion({
     throw err;
   }
   marks.taxaFetched = performance.now();
-
-  const isRiddleMode = gameMode === 'riddle';
-  let riddle = null;
-  if (isRiddleMode) {
-    riddle = await generateRiddle(correct, locale, logger);
-  }
   marks.labelsMade = performance.now();
 
-  const observationPhotos = !isRiddleMode && Array.isArray(targetObservation.photos) ? targetObservation.photos : [];
+  const observationPhotos = Array.isArray(targetObservation.photos) ? targetObservation.photos : [];
   // Medium (~500px) pour chargement rapide mobile au lieu de large (~1024px)
   const image_urls = observationPhotos
     .map((p) => (p?.url ? p.url.replace('square', 'medium') : null))
@@ -577,15 +543,22 @@ export async function buildQuizQuestion({
     original_dimensions: p.original_dimensions,
   }));
 
-  pushTargetCooldown(cacheEntry, selectionState, [String(targetTaxonId)], Date.now());
-
   marks.end = performance.now();
 
-  // MUTEX-PROTECTED: Mise à jour de questionIndex
+  // MUTEX-PROTECTED: Persist observation history, lure usage/cooldowns, and questionIndex.
   // For seeded games, the question index comes from the client, so we don't
   // increment the shared state — it would cause race conditions between users.
   if (!hasSeed) {
     await mutex.runExclusive(async () => {
+      rememberObservation(selectionState, targetObservation.id);
+      if (selectedLureIds.length > 0) {
+        if (selectionState.lureUsageCount) {
+          for (const tid of selectedLureIds) {
+            selectionState.lureUsageCount.set(tid, (selectionState.lureUsageCount.get(tid) || 0) + 1);
+          }
+        }
+        pushLureCooldown(cacheEntry, selectionState, selectedLureIds);
+      }
       selectionState.questionIndex = questionIndex + 1;
       const stateKey = `${cacheKey}|${clientId || 'anon'}`;
       selectionStateCache.set(stateKey, selectionState);
@@ -624,7 +597,7 @@ export async function buildQuizQuestion({
     conservation_status: correct.conservation_status ?? null,
   };
 
-  if (gameMode === 'easy' || gameMode === 'riddle') {
+  if (gameMode === 'easy') {
     assertStrictChoiceContract({
       shuffledChoices,
       choiceIdsInOrder,
@@ -638,9 +611,8 @@ export async function buildQuizQuestion({
   const payload = {
     image_urls,
     image_meta,
-    sounds: isRiddleMode ? [] : targetObservation.sounds || [],
+    sounds: targetObservation.sounds || [],
     game_mode: gameMode || 'easy',
-    riddle: isRiddleMode && riddle ? { clues: riddle.clues, source: riddle.source } : null,
     choices: shuffledChoices,
     choice_taxa_details: choiceTaxaInfo.map((info) => ({
       ...info,
@@ -650,19 +622,6 @@ export async function buildQuizQuestion({
       observations_count: details.get(info.taxon_id)?.observations_count ?? null,
       conservation_status: details.get(info.taxon_id)?.conservation_status ?? null,
     })),
-    taxonomic_ascension: isTaxonomicMode
-      ? {
-          steps: (taxonomicSteps || []).map((step) => ({
-            rank: step.rank,
-            parent: step.parent,
-            options: step.options,
-          })),
-          max_mistakes: taxonomicMeta?.maxMistakes || 0,
-          hint_cost_xp: taxonomicMeta?.hintCost || 0,
-          options_per_step: taxonomicMeta?.optionsPerStep || 0,
-          max_hints: TAXONOMIC_DEFAULT_MAX_HINTS,
-        }
-      : null,
     hard_mode:
       gameMode === 'hard'
         ? {
@@ -672,7 +631,6 @@ export async function buildQuizQuestion({
         : null,
     choix_mode_facile,
     choix_mode_facile_ids,
-    inaturalist_url: targetObservation.uri,
   };
 
   return {
@@ -683,7 +641,7 @@ export async function buildQuizQuestion({
       correct_taxon_id: String(targetTaxonId),
       correct_answer: answerPayload,
       inaturalist_url: targetObservation.uri,
-      max_attempts: gameMode === 'riddle' ? 3 : 1,
+      max_attempts: 1,
       hard_mode:
         gameMode === 'hard'
           ? {
@@ -691,18 +649,6 @@ export async function buildQuizQuestion({
               base_points: HARD_BASE_POINTS,
             }
           : null,
-      taxonomic_mode: isTaxonomicMode
-        ? {
-            max_mistakes: taxonomicMeta?.maxMistakes || 0,
-            max_hints: TAXONOMIC_DEFAULT_MAX_HINTS,
-            score_per_rank: SCORE_PER_RANK,
-            steps: (taxonomicSteps || []).map((step) => ({
-              rank: step.rank,
-              correct_taxon_id: String(step.correct_taxon_id),
-              option_taxon_ids: (step.options || []).map((opt) => String(opt.taxon_id)),
-            })),
-          }
-        : null,
     },
     headers: {
       'X-Cache-Key': cacheKey,

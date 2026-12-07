@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
-import { config } from '../config/index.js';
+import { config, getMediaLicenseParams } from '../config/index.js';
 import { findPackById } from '../packs/index.js';
 import { fetchInatJSON } from '../services/iNaturalistClient.js';
 
@@ -234,10 +234,12 @@ async function fetchPackPhotos(pack, { logger, requestId } = {}) {
   }
 
   if (pack.type === 'dynamic' && pack.api_params) {
+    const includeSounds = pack.api_params.sounds === 'true' || pack.api_params.sounds === true;
     const data = await fetchInatJSON(
       'https://api.inaturalist.org/v1/observations/species_counts',
       {
         ...pack.api_params,
+        ...getMediaLicenseParams({ includeSounds }),
         per_page: DYNAMIC_PER_PAGE,
         photos: true,
         order: 'desc',
@@ -370,6 +372,10 @@ router.get('/api/packs/:id/preview', async (req, res) => {
   });
   if (state !== 'EMPTY') {
     setPreviewHeaders(res, photos, state);
+  } else {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
   }
   return res.json({ photos });
 });

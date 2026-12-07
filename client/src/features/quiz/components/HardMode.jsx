@@ -296,6 +296,7 @@ function HardMode() {
                   {showAudio && (
                     <div className="audio-panel">
                       <audio
+                        key={soundUrl}
                         controls
                         className="audio-player"
                         preload="metadata"

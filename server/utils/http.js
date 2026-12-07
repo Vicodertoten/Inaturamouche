@@ -43,6 +43,11 @@ export function sendError(
     payload.error.details = details;
   }
 
+  // Never allow error responses (4xx/5xx) to be cached by Cloudflare or browsers.
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+
   return res.status(safeStatus).json(payload);
 }
 

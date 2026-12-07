@@ -14,7 +14,7 @@ import { sendError } from '../utils/http.js';
 const router = Router();
 
 // Autocomplete taxons
-router.get('/api/taxa/autocomplete', validate(autocompleteSchema), async (req, res) => {
+router.get('/api/taxa/autocomplete', proxyLimiter, validate(autocompleteSchema), async (req, res) => {
   try {
     const { q, rank, locale = 'fr', name_format = 'vernacular' } = req.valid;
     autocompleteCache.prune();
@@ -183,11 +183,25 @@ router.get('/api/observations/species_counts', proxyLimiter, validate(speciesCou
     if (d1) params.d1 = d1;
     if (d2) params.d2 = d2;
 
-    const data = await fetchInatJSON('https://api.inaturalist.org/v1/observations/species_counts', params, {
-      logger: req.log,
-      requestId: req.id,
-      label: 'species-counts',
-    });
+    autocompleteCache.prune();
+    const cacheKey = buildCacheKey({ species_counts: params });
+    const data = await autocompleteCache.getOrFetch(
+      cacheKey,
+      () =>
+        fetchInatJSON('https://api.inaturalist.org/v1/observations/species_counts', params, {
+          logger: req.log,
+          requestId: req.id,
+          label: 'species-counts',
+        }),
+      {
+        ttl: 5 * 60 * 1000,
+        staleTtl: 15 * 60 * 1000,
+        allowStale: true,
+        background: true,
+        onError: (err) =>
+          req.log?.warn({ requestId: req.id, error: err.message }, 'species_counts cache refresh failed'),
+      }
+    );
     res.json(data);
   } catch (err) {
     req.log?.error({ err, requestId: req.id }, 'Unhandled species_counts error');

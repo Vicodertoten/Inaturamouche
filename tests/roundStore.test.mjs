@@ -15,7 +15,7 @@ const makeAnswer = (id, iconicTaxonId = 1) => ({
   ancestors: [],
 });
 
-test('createRoundSession rejects archived game modes', () => {
+test('createRoundSession rejects unsupported game modes', () => {
   assert.throws(
     () =>
       createRoundSession({
@@ -24,7 +24,7 @@ test('createRoundSession rejects archived game modes', () => {
         correctTaxonId: '1001',
         correctAnswer: makeAnswer('1001'),
       }),
-    (err) => err?.code === 'MODE_ARCHIVED' && err?.status === 410
+    (err) => err?.code === 'INVALID_GAME_MODE' && err?.status === 400
   );
 
   assert.throws(
@@ -35,7 +35,7 @@ test('createRoundSession rejects archived game modes', () => {
         correctTaxonId: '1002',
         correctAnswer: makeAnswer('1002'),
       }),
-    (err) => err?.code === 'MODE_ARCHIVED' && err?.status === 410
+    (err) => err?.code === 'INVALID_GAME_MODE' && err?.status === 400
   );
 });
 

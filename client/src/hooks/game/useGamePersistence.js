@@ -184,10 +184,25 @@ export function useGamePersistence({
       }
 
       debugLog('[GameContext] About to set isGameActive to true');
+      const now = Date.now();
+      const expiryMarginMs = 30000;
+      const isFreshRound = (q) =>
+        Boolean(q && (!q.round_expires_at || Number(q.round_expires_at) > now + expiryMarginMs));
+      const freshCurrent = isFreshRound(sessionData.currentQuestion) ? sessionData.currentQuestion : null;
+      const freshNext = isFreshRound(sessionData.nextQuestion) ? sessionData.nextQuestion : null;
+
       setIsGameActive(true);
       setIsGameOver(false);
-      setQuestion(sessionData.currentQuestion || null);
-      setNextQuestion(sessionData.nextQuestion || null);
+      if (freshCurrent) {
+        setQuestion(freshCurrent);
+        setNextQuestion(freshNext);
+      } else if (freshNext) {
+        setQuestion(freshNext);
+        setNextQuestion(null);
+      } else {
+        setQuestion(null);
+        setNextQuestion(null);
+      }
 
       debugLog('[GameContext] resumeGame() - Restoration complete');
       return sessionData;
@@ -231,11 +246,11 @@ export function useGamePersistence({
   }, [isGameActive, pauseGame]);
 
   useEffect(() => {
-    const handleBeforeUnload = async (e) => {
+    const handleBeforeUnload = (e) => {
       if (isGameActive) {
-        await pauseGame();
         e.preventDefault();
         e.returnValue = '';
+        void pauseGame();
       }
     };
 

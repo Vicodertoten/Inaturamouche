@@ -2,7 +2,7 @@
 // Warmup helpers for reducing cold-start latency
 
 import { buildCacheKey } from '../../lib/quiz-utils.js';
-import { config } from '../config/index.js';
+import { config, getMediaLicenseParams } from '../config/index.js';
 import { questionCache } from '../cache/questionCache.js';
 import { getObservationPool } from './observationPool.js';
 import { findPackById } from '../packs/index.js';
@@ -40,6 +40,9 @@ export function buildWarmupPoolParams(pack = null, { locale = DEFAULT_LOCALE } =
       Object.assign(params, pack.api_params);
     }
   }
+
+  const includeSounds = params.sounds === 'true' || params.sounds === true;
+  Object.assign(params, getMediaLicenseParams({ includeSounds }));
 
   return params;
 }

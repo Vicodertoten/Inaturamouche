@@ -89,7 +89,7 @@ export default function Onboarding({ onComplete }) {
       }
       markOnboardingDone();
       void trackMetric('onboarding_complete', { pack: selectedPack });
-      onComplete?.();
+      onComplete?.({ skipped: false, packId: selectedPack || null });
     }
   }, [step, selectedPack, setActivePackId, onComplete]);
 
@@ -101,7 +101,7 @@ export default function Onboarding({ onComplete }) {
   const handleSkip = useCallback(() => {
     void trackMetric('onboarding_skip', { step });
     markOnboardingDone();
-    onComplete?.();
+    onComplete?.({ skipped: true, packId: null });
   }, [step, onComplete]);
 
   const getPackName = useCallback(

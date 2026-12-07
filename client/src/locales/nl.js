@@ -1334,7 +1334,7 @@ const nl = {
     page_title: 'Juridische kennisgeving',
     legal_notice_title: 'Juridische kennisgeving',
     project_description: 'Inaturamouche is een open source non-profit educatief project gericht op het vergroten van het publieke bewustzijn van biodiversiteit. Dit project is niet verbonden aan een commercieel bedrijf.',
-    hosting: 'De applicatie wordt gehost door Netlify (front-end) en Fly.io (API). Er worden geen persoonlijke gegevens verzameld door deze hosts buiten standaard serverlogboeken.',
+    hosting: 'De applicatie wordt gehost door Cloudflare Pages (front-end) en Fly.io (API). Er worden geen persoonlijke gegevens verzameld door deze hosts buiten standaard serverlogboeken.',
     terms_title: 'Gebruiksvoorwaarden',
     terms_intro: 'Door Inaturamouche te gebruiken, ga je akkoord met de volgende voorwaarden:',
     terms_1: 'De applicatie wordt geleverd "zoals ze is" zonder enige garantie.',

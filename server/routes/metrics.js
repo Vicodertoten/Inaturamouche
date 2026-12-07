@@ -39,9 +39,17 @@ const EVENT_NAMES = [
   'share_click',
 ];
 
-const eventPropertiesSchema = z.record(
-  z.union([z.string().max(300), z.number(), z.boolean(), z.null()])
-).optional();
+const MAX_EVENT_PROPERTY_KEYS = 20;
+
+const eventPropertiesSchema = z
+  .record(
+    z.string().min(1).max(64),
+    z.union([z.string().max(200), z.number().finite(), z.boolean(), z.null()])
+  )
+  .refine((obj) => Object.keys(obj).length <= MAX_EVENT_PROPERTY_KEYS, {
+    message: `properties may contain at most ${MAX_EVENT_PROPERTY_KEYS} keys`,
+  })
+  .optional();
 
 const metricEventSchema = z.object({
   name: z.enum(EVENT_NAMES),

@@ -1341,7 +1341,7 @@ const fr = {
     page_title: 'Mentions légales',
     legal_notice_title: 'Mentions légales',
     project_description: 'Inaturamouche est un projet éducatif open source à but non lucratif visant à sensibiliser le public à la biodiversité. Ce projet n\'est affilié à aucune entreprise commerciale.',
-    hosting: 'L\'application est hébergée par Netlify (front-end) et Fly.io (API). Aucune donnée personnelle n\'est collectée par ces hébergeurs au-delà des journaux de serveur standard.',
+    hosting: 'L\'application est hébergée par Cloudflare Pages (front-end) et Fly.io (API). Aucune donnée personnelle n\'est collectée par ces hébergeurs au-delà des journaux de serveur standard.',
     terms_title: 'Conditions Générales d\'Utilisation',
     terms_intro: 'En utilisant Inaturamouche, vous acceptez les conditions suivantes :',
     terms_1: 'L\'application est fournie « en l\'état » sans garantie d\'aucune sorte.',

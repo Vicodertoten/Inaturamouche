@@ -214,8 +214,8 @@ describe('CollectionService', () => {
       expect(result.oldLevel).toBe(MASTERY_LEVELS.NONE);
       expect(result.newLevel).toBe(MASTERY_LEVELS.BRONZE);
 
-      // Get to SILVER
-      for (let i = 0; i < 4; i++) {
+      // Get to SILVER (50 XP = 5 correct answers total)
+      for (let i = 0; i < 3; i++) {
         await recordEncounter(taxonData, { isCorrect: true });
       }
       result = await recordEncounter(taxonData, { isCorrect: true });
@@ -252,6 +252,7 @@ describe('CollectionService', () => {
       const taxa1 = Array.from({ length: 10 }, (_, i) => ({
         id: i + 1,
         name: `Species ${i + 1}`,
+        rank: 'species',
         iconic_taxon_id: 3,
       }));
 

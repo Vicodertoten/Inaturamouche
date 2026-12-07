@@ -38,6 +38,7 @@ export const corsOptions = {
     'X-Client-Session-Id',
     'X-Anon-User-Id',
     'X-Current-Route',
+    'X-Game-Mode',
   ],
   exposedHeaders: [
     'Content-Length',

@@ -1,7 +1,11 @@
 // server/utils/auth.js
 // Shared authentication helpers — extracted from quiz.js and reports.js
 
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+function sha256Buffer(value) {
+  return createHash('sha256').update(String(value)).digest();
+}
 
 /**
  * Extract bearer token from the Authorization header.
@@ -25,9 +29,9 @@ export const getAuthToken = (req) => {
 export const isAuthorized = (req, expectedToken) => {
   if (!expectedToken) return false;
   const token = getAuthToken(req);
-  if (!token || token.length !== expectedToken.length) return false;
+  if (!token) return false;
   try {
-    return timingSafeEqual(Buffer.from(token), Buffer.from(expectedToken));
+    return timingSafeEqual(sha256Buffer(token), sha256Buffer(expectedToken));
   } catch {
     return false;
   }

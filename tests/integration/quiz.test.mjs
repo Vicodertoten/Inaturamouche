@@ -366,16 +366,16 @@ integrationTest('POST /api/quiz/submit rejects tampered round signature', async 
   assert.equal(body?.error?.code, 'INVALID_ROUND_SIGNATURE');
 });
 
-integrationTest('GET /api/quiz-question rejects archived riddle mode', async () => {
+integrationTest('GET /api/quiz-question rejects removed riddle mode with 400', async () => {
   const res = await fetch(
     `${baseUrl}/api/quiz-question?locale=fr&media_type=images&game_mode=riddle&client_session_id=test-client-riddle`
   );
-  assert.equal(res.status, 410);
+  assert.equal(res.status, 400);
   const body = await res.json();
-  assert.equal(body?.error?.code, 'MODE_ARCHIVED');
+  assert.equal(body?.error?.code, 'BAD_REQUEST');
 });
 
-integrationTest('GET /api/quiz-question (hard) does not expose bonne_reponse and supports server-authoritative hard guesses', async () => {
+integrationTest('GET /api/quiz-question (hard) does not expose bonne_reponse or inaturalist_url and supports server-authoritative hard guesses', async () => {
   globalThis.fetch = createInatFetchMock();
   const clientSessionId = 'test-client-hard';
 
@@ -389,6 +389,7 @@ integrationTest('GET /api/quiz-question (hard) does not expose bonne_reponse and
   assert.ok(question.round_signature);
   assert.equal(question.bonne_reponse, undefined);
   assert.equal(question.correct_choice_index, undefined);
+  assert.equal(question.inaturalist_url, undefined);
 
   const submitRes = await fetch(`${baseUrl}/api/quiz/submit`, {
     method: 'POST',
@@ -410,16 +411,16 @@ integrationTest('GET /api/quiz-question (hard) does not expose bonne_reponse and
   assert.equal(body.correct_taxon_id, null);
 });
 
-integrationTest('GET /api/quiz-question rejects archived taxonomic mode', async () => {
+integrationTest('GET /api/quiz-question rejects removed taxonomic mode with 400', async () => {
   const res = await fetch(
     `${baseUrl}/api/quiz-question?locale=fr&media_type=images&game_mode=taxonomic&client_session_id=test-client-taxonomic`
   );
-  assert.equal(res.status, 410);
+  assert.equal(res.status, 400);
   const body = await res.json();
-  assert.equal(body?.error?.code, 'MODE_ARCHIVED');
+  assert.equal(body?.error?.code, 'BAD_REQUEST');
 });
 
-integrationTest('POST /api/quiz/submit rejects archived taxonomic actions', async () => {
+integrationTest('POST /api/quiz/submit rejects removed taxonomic actions with 400', async () => {
   const res = await fetch(`${baseUrl}/api/quiz/submit`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -427,15 +428,14 @@ integrationTest('POST /api/quiz/submit rejects archived taxonomic actions', asyn
       round_id: 'test-round-archive',
       round_signature: 'a'.repeat(64),
       round_action: 'taxonomic_select',
-      step_index: 0,
       selected_taxon_id: 123,
       submission_id: 'taxonomic-archived',
       client_session_id: 'test-client-taxonomic-submit',
     }),
   });
-  assert.equal(res.status, 410);
+  assert.equal(res.status, 400);
   const body = await res.json();
-  assert.equal(body?.error?.code, 'MODE_ARCHIVED');
+  assert.equal(body?.error?.code, 'BAD_REQUEST');
 });
 
 integrationTest('GET /api/quiz/balance-dashboard returns basic balancing metrics payload', async () => {

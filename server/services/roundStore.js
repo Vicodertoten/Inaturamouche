@@ -27,20 +27,8 @@ const submissionDedupCache = new SmartCache({
 const balanceEvents = [];
 
 const DEFAULT_DEV_SECRET = 'dev-round-secret-change-me';
-const RANK_ORDER = ['kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species'];
 const DEFAULT_HARD_MAX_GUESSES = 3;
-const DEFAULT_TAXONOMIC_MAX_MISTAKES = 2;
-const DEFAULT_TAXONOMIC_MAX_HINTS = 1;
-import { SCORE_PER_RANK as DEFAULT_SCORE_PER_RANK } from '../../shared/scoring.js';
 const GAME_MODES = ['easy', 'hard'];
-const ARCHIVED_GAME_MODES = new Set(['riddle', 'taxonomic']);
-
-function createModeArchivedError() {
-  const err = new Error('This game mode is temporarily archived.');
-  err.status = 410;
-  err.code = 'MODE_ARCHIVED';
-  return err;
-}
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, Number(value) || 0));
@@ -55,7 +43,6 @@ function pushBalanceEvent(event) {
 
 function extractHintCountFromResult(result) {
   if (Number.isFinite(result?.hard_state?.hint_count)) return Number(result.hard_state.hint_count);
-  if (Number.isFinite(result?.taxonomic_state?.hint_count)) return Number(result.taxonomic_state.hint_count);
   return 0;
 }
 
@@ -178,18 +165,6 @@ const safeEqualHex = (a, b) => {
   }
 };
 
-const normalizeRank = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
-
-const normalizeScorePerRank = (raw) => {
-  const out = { ...DEFAULT_SCORE_PER_RANK };
-  if (!raw || typeof raw !== 'object') return out;
-  for (const rank of RANK_ORDER) {
-    const parsed = Number.parseInt(String(raw[rank]), 10);
-    if (Number.isFinite(parsed) && parsed >= 0) out[rank] = parsed;
-  }
-  return out;
-};
-
 const snapshotTaxon = (taxon) => {
   if (!taxon?.id) return null;
   return {
@@ -227,7 +202,6 @@ const toRoundPublicResult = (result) => {
   };
 
   if (result.hard_state) payload.hard_state = result.hard_state;
-  if (result.taxonomic_state) payload.taxonomic_state = result.taxonomic_state;
   if (result.selected_taxon) payload.selected_taxon = result.selected_taxon;
   if (result.guess_outcome) payload.guess_outcome = result.guess_outcome;
 
@@ -272,15 +246,17 @@ export function createRoundSession({
   maxAttempts = 1,
   locale = 'fr',
   hardMode,
-  taxonomicMode,
 }) {
   const roundId = randomUUID();
   const nonce = randomUUID();
   const expiresAt = Date.now() + ROUND_STATE_TTL_MS;
 
   const normalizedGameMode = String(gameMode || 'easy');
-  if (ARCHIVED_GAME_MODES.has(normalizedGameMode)) {
-    throw createModeArchivedError();
+  if (!GAME_MODES.includes(normalizedGameMode)) {
+    const err = new Error(`Unsupported game mode: ${normalizedGameMode}`);
+    err.status = 400;
+    err.code = 'INVALID_GAME_MODE';
+    throw err;
   }
   const round = {
     roundId,
@@ -296,7 +272,6 @@ export function createRoundSession({
     attemptsUsed: 0,
     maxAttempts: Math.max(1, Number(maxAttempts) || 1),
     hardState: null,
-    taxonomicState: null,
     lastResult: null,
     createdAt: Date.now(),
   };
@@ -306,27 +281,6 @@ export function createRoundSession({
       maxGuesses: Math.max(1, Number(hardMode?.max_guesses) || DEFAULT_HARD_MAX_GUESSES),
       guessesUsed: 0,
       basePoints: Math.max(0, Number(hardMode?.base_points) || 30),
-    };
-  }
-
-  if (normalizedGameMode === 'taxonomic') {
-    const rawSteps = Array.isArray(taxonomicMode?.steps) ? taxonomicMode.steps : [];
-    round.taxonomicState = {
-      steps: rawSteps.map((step) => ({
-        rank: normalizeRank(step?.rank),
-        correctTaxonId: String(step?.correct_taxon_id || ''),
-        optionTaxonIds: Array.isArray(step?.option_taxon_ids)
-          ? step.option_taxon_ids.map((id) => String(id))
-          : [],
-      })),
-      currentStepIndex: 0,
-      maxMistakes: Math.max(1, Number(taxonomicMode?.max_mistakes) || DEFAULT_TAXONOMIC_MAX_MISTAKES),
-      mistakes: 0,
-      maxHints: Math.max(0, Number(taxonomicMode?.max_hints) || DEFAULT_TAXONOMIC_MAX_HINTS),
-      hintCount: 0,
-      scorePerRank: normalizeScorePerRank(taxonomicMode?.score_per_rank),
-      pointsEarned: 0,
-      stepHistory: [],
     };
   }
 
@@ -379,7 +333,6 @@ function getRound(roundId) {
 function resolveRoundAction(gameMode, requestedAction) {
   if (requestedAction) return String(requestedAction);
   if (gameMode === 'hard') return 'hard_guess';
-  if (gameMode === 'taxonomic') return 'taxonomic_select';
   return 'answer';
 }
 
@@ -448,190 +401,9 @@ async function processHardGuess(round, selectedTaxonId, { logger, requestId } = 
   };
 }
 
-function getTaxonomicStep(round, stepIndex) {
-  const state = round.taxonomicState;
-  if (!state) {
-    const err = new Error('Taxonomic mode state unavailable.');
-    err.status = 500;
-    err.code = 'ROUND_STATE_INVALID';
-    throw err;
-  }
-  if (!Number.isInteger(stepIndex) || stepIndex < 0) {
-    const err = new Error('Invalid step index.');
-    err.status = 400;
-    err.code = 'INVALID_STEP_INDEX';
-    throw err;
-  }
-  if (stepIndex !== state.currentStepIndex) {
-    const err = new Error('Step index is out of sync with server state.');
-    err.status = 409;
-    err.code = 'STEP_OUT_OF_SYNC';
-    throw err;
-  }
-  const step = state.steps[stepIndex];
-  if (!step || !step.correctTaxonId) {
-    const err = new Error('Step unavailable.');
-    err.status = 410;
-    err.code = 'STEP_UNAVAILABLE';
-    throw err;
-  }
-  return step;
-}
-
-function buildTaxonomicStatePayload(round, {
-  answeredStepIndex,
-  stepWasCorrect,
-  stepCorrectTaxonId,
-  selectedTaxonId,
-  viaHint = false,
-} = {}) {
-  const state = round.taxonomicState;
-  return {
-    current_step_index: state.currentStepIndex,
-    max_mistakes: state.maxMistakes,
-    mistakes: state.mistakes,
-    hint_count: state.hintCount,
-    max_hints: state.maxHints,
-    points_earned: state.pointsEarned,
-    answered_step_index: Number.isInteger(answeredStepIndex) ? answeredStepIndex : null,
-    step_was_correct: typeof stepWasCorrect === 'boolean' ? stepWasCorrect : null,
-    step_correct_taxon_id: stepCorrectTaxonId ? String(stepCorrectTaxonId) : null,
-    selected_taxon_id: selectedTaxonId ? String(selectedTaxonId) : null,
-    via_hint: Boolean(viaHint),
-  };
-}
-
-function processTaxonomicSelect(round, selectedTaxonId, stepIndex) {
-  const state = round.taxonomicState;
-  const step = getTaxonomicStep(round, stepIndex);
-  const selected = assertSelectedTaxon(selectedTaxonId);
-
-  if (Array.isArray(step.optionTaxonIds) && step.optionTaxonIds.length > 0 && !step.optionTaxonIds.includes(selected)) {
-    const err = new Error('Selected option does not belong to current step.');
-    err.status = 400;
-    err.code = 'INVALID_STEP_OPTION';
-    throw err;
-  }
-
-  const isCorrectStep = selected === step.correctTaxonId;
-  if (isCorrectStep) {
-    state.pointsEarned += state.scorePerRank?.[step.rank] || 0;
-  } else {
-    state.mistakes += 1;
-  }
-
-  state.stepHistory[stepIndex] = {
-    wasCorrect: isCorrectStep,
-    viaHint: false,
-    selectedTaxonId: selected,
-    correctTaxonId: step.correctTaxonId,
-  };
-
-  const isLastStep = stepIndex >= state.steps.length - 1;
-  const outOfLives = state.mistakes >= state.maxMistakes;
-  const roundConsumed = outOfLives || isLastStep;
-
-  let status = 'playing';
-  if (outOfLives) {
-    status = 'lose';
-    round.finalized = true;
-  } else if (isLastStep) {
-    status = 'win';
-    round.finalized = true;
-  } else {
-    state.currentStepIndex += 1;
-  }
-
-  return {
-    ...makeBaseRoundResult(round, status, {
-      attemptsUsed: stepIndex + 1,
-      attemptsRemaining: Math.max(0, state.maxMistakes - state.mistakes),
-      roundConsumed,
-    }),
-    taxonomic_state: buildTaxonomicStatePayload(round, {
-      answeredStepIndex: stepIndex,
-      stepWasCorrect: isCorrectStep,
-      stepCorrectTaxonId: step.correctTaxonId,
-      selectedTaxonId: selected,
-      viaHint: false,
-    }),
-  };
-}
-
-function processTaxonomicHint(round, stepIndex) {
-  const state = round.taxonomicState;
-  const step = getTaxonomicStep(round, stepIndex);
-
-  if (state.hintCount >= state.maxHints) {
-    const err = new Error('Hint limit reached for this round.');
-    err.status = 409;
-    err.code = 'TAXONOMIC_HINT_LIMIT';
-    throw err;
-  }
-
-  state.hintCount += 1;
-  state.pointsEarned += state.scorePerRank?.[step.rank] || 0;
-  state.stepHistory[stepIndex] = {
-    wasCorrect: true,
-    viaHint: true,
-    selectedTaxonId: step.correctTaxonId,
-    correctTaxonId: step.correctTaxonId,
-  };
-
-  const isLastStep = stepIndex >= state.steps.length - 1;
-  const roundConsumed = isLastStep;
-
-  let status = 'playing';
-  if (isLastStep) {
-    status = 'win';
-    round.finalized = true;
-  } else {
-    state.currentStepIndex += 1;
-  }
-
-  return {
-    ...makeBaseRoundResult(round, status, {
-      attemptsUsed: stepIndex + 1,
-      attemptsRemaining: Math.max(0, state.maxMistakes - state.mistakes),
-      roundConsumed,
-    }),
-    taxonomic_state: buildTaxonomicStatePayload(round, {
-      answeredStepIndex: stepIndex,
-      stepWasCorrect: true,
-      stepCorrectTaxonId: step.correctTaxonId,
-      selectedTaxonId: step.correctTaxonId,
-      viaHint: true,
-    }),
-  };
-}
-
-function processEasyOrRiddleAnswer(round, selectedTaxonId) {
+function processEasyAnswer(round, selectedTaxonId) {
   const selected = assertSelectedTaxon(selectedTaxonId);
   const isCorrect = selected === String(round.correctTaxonId);
-
-  if (round.gameMode === 'riddle') {
-    if (isCorrect) {
-      round.finalized = true;
-      return {
-        ...makeBaseRoundResult(round, 'win', {
-          attemptsUsed: round.attemptsUsed,
-          attemptsRemaining: Math.max(0, round.maxAttempts - round.attemptsUsed),
-          roundConsumed: true,
-        }),
-      };
-    }
-
-    round.attemptsUsed += 1;
-    const exhausted = round.attemptsUsed >= round.maxAttempts;
-    round.finalized = exhausted;
-    return {
-      ...makeBaseRoundResult(round, exhausted ? 'lose' : 'retry', {
-        attemptsUsed: round.attemptsUsed,
-        attemptsRemaining: Math.max(0, round.maxAttempts - round.attemptsUsed),
-        roundConsumed: exhausted,
-      }),
-    };
-  }
 
   round.finalized = true;
   return {
@@ -647,15 +419,14 @@ function processEasyOrRiddleAnswer(round, selectedTaxonId) {
  * Submit an answer to an active round.
  *
  * Verifies the HMAC signature, checks TTL/dedup, delegates to the
- * appropriate mode handler (easy, hard, taxonomic), and records the outcome.
+ * appropriate mode handler (easy | hard), and records the outcome.
  *
  * @param {object} opts
  * @param {string} opts.roundId          Round UUID.
  * @param {string} opts.roundSignature   HMAC-SHA256 hex signature.
  * @param {string} opts.clientId         Client UUID.
- * @param {string} [opts.roundAction]    Explicit action (answer | hard_guess | taxonomic_select | taxonomic_hint).
+ * @param {string} [opts.roundAction]    Explicit action (answer | hard_guess).
  * @param {string} [opts.selectedTaxonId] Taxon chosen by the player.
- * @param {number} [opts.stepIndex]      Current step index (taxonomic mode).
  * @param {string} [opts.submissionId]   Client-generated dedup key.
  * @param {object} [opts.logger]         Pino logger.
  * @param {string} [opts.requestId]      Correlation ID.
@@ -667,15 +438,11 @@ export async function submitRoundAnswer({
   clientId,
   roundAction,
   selectedTaxonId,
-  stepIndex,
   submissionId,
   logger,
   requestId,
 }) {
   const round = getRound(roundId);
-  if (ARCHIVED_GAME_MODES.has(String(round.gameMode || ''))) {
-    throw createModeArchivedError();
-  }
 
   if (!verifyRoundSignature(round, roundSignature, clientId)) {
     const err = new Error('Invalid round signature.');
@@ -685,7 +452,7 @@ export async function submitRoundAnswer({
   }
 
   const action = resolveRoundAction(round.gameMode, roundAction);
-  const dedupeBase = `${action}:${String(selectedTaxonId || '')}:${Number.isInteger(stepIndex) ? stepIndex : ''}`;
+  const dedupeBase = `${action}:${String(selectedTaxonId || '')}`;
   const dedupeKey = `${round.roundId}|${String(submissionId || dedupeBase)}`;
   const deduped = submissionDedupCache.get(dedupeKey);
   if (deduped) {
@@ -698,13 +465,9 @@ export async function submitRoundAnswer({
 
   let result;
   if (action === 'answer') {
-    result = processEasyOrRiddleAnswer(round, selectedTaxonId);
+    result = processEasyAnswer(round, selectedTaxonId);
   } else if (action === 'hard_guess') {
     result = await processHardGuess(round, selectedTaxonId, { logger, requestId });
-  } else if (action === 'taxonomic_select') {
-    result = processTaxonomicSelect(round, selectedTaxonId, stepIndex);
-  } else if (action === 'taxonomic_hint') {
-    result = processTaxonomicHint(round, stepIndex);
   } else {
     const err = new Error('Unknown round action.');
     err.status = 400;

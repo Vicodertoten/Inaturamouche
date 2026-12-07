@@ -186,20 +186,24 @@ const HomePage = () => {
   }, [effectiveRegion, regionOverride, recentPackIds, refreshHomeCatalog]);
 
   /* ── Handlers ── */
-  const handleStart = useCallback(() => {
+  const handleStart = useCallback(({ packId: overridePackId } = {}) => {
     if (packsLoading || isCustomPeriodStartBlocked) return;
+    const targetPackId = overridePackId || activePackId;
+    if (overridePackId && overridePackId !== activePackId) {
+      setActivePackId(overridePackId);
+    }
     preloadPlayPage();
     setAdvancedOpen(false);
-    pushRecentPackId(activePackId);
+    pushRecentPackId(targetPackId);
     void trackMetric('play_click', {
       source: 'home_play_cta',
-      pack_id: activePackId || null,
+      pack_id: targetPackId || null,
       mode: gameMode || 'easy',
       max_questions: Number.isInteger(maxQuestions) ? maxQuestions : null,
       media_type: mediaType || 'images',
       has_active_session: Boolean(hasActiveSession),
     });
-    startGame({ maxQuestions, mediaType });
+    startGame({ maxQuestions, mediaType, packId: targetPackId });
     navigate('/play');
   }, [
     activePackId,
@@ -211,6 +215,7 @@ const HomePage = () => {
     navigate,
     packsLoading,
     preloadPlayPage,
+    setActivePackId,
     startGame,
   ]);
 
@@ -527,9 +532,11 @@ const HomePage = () => {
       {/* ═══════ ONBOARDING (first-time users) ═══════ */}
       {showOnboarding && (
         <Suspense fallback={null}>
-          <OnboardingLazy onComplete={() => {
+          <OnboardingLazy onComplete={({ skipped = false, packId = null } = {}) => {
             setShowOnboarding(false);
-            handleStart();
+            if (!skipped) {
+              handleStart({ packId });
+            }
           }} />
         </Suspense>
       )}

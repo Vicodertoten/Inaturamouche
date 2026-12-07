@@ -46,10 +46,6 @@ function getCurrentLanguage() {
 
 // Base URL : garde ta logique actuelle (VITE_API_URL en priorité, sinon dev/prod par défaut)
 const runtimeEnv = typeof import.meta !== "undefined" ? import.meta.env || {} : {};
-const REPORTS_WRITE_TOKEN =
-  typeof runtimeEnv.VITE_REPORTS_WRITE_TOKEN === 'string'
-    ? runtimeEnv.VITE_REPORTS_WRITE_TOKEN.trim()
-    : '';
 
 export const API_BASE_URL =
   runtimeEnv.VITE_API_URL ||
@@ -70,22 +66,16 @@ function buildApiUrl(path) {
 const DEFAULT_TIMEOUT = 15000;
 const DEFAULT_ERROR_MESSAGE = "Une erreur est survenue.";
 
-// Retry configuration
+// Retry configuration (AbortError is intentionally NOT retryable — user cancellation must stop immediately)
 const MAX_RETRIES = 3;
 const RETRY_DELAYS = [1000, 2000, 4000]; // Exponential backoff in ms
-const RETRYABLE_ERRORS = ['Failed to fetch', 'NetworkError', 'Timeout', 'AbortError'];
+const RETRYABLE_ERRORS = ['Failed to fetch', 'NetworkError', 'Timeout'];
 const NON_RETRYABLE_ERROR_CODES = new Set([
   'POOL_UNAVAILABLE',
   'INAT_UNAVAILABLE',
   'INAT_TIMEOUT',
+  'AI_DISABLED',
 ]);
-
-const inatFetcher =
-  typeof window !== "undefined" && typeof window.fetch === "function"
-    ? window.fetch.bind(window)
-    : typeof globalThis !== "undefined" && typeof globalThis.fetch === "function"
-      ? globalThis.fetch.bind(globalThis)
-      : null;
 
 export const notifyApiError = (error, fallbackMessage = DEFAULT_ERROR_MESSAGE) => {
   if (!error || typeof window === "undefined") return;
@@ -133,20 +123,22 @@ export function buildSearchParams(params = {}) {
 /**
  * Check if an error is retryable (network issues, timeouts)
  */
-function isRetryableError(error) {
+function isRetryableError(error, signal = null) {
   if (!error) return false;
+  // Never retry caller-aborted requests
+  if (signal?.aborted || error.name === 'AbortError') return false;
   const message = error.message || '';
   const name = error.name || '';
 
   if (error.code && NON_RETRYABLE_ERROR_CODES.has(String(error.code))) {
     return false;
   }
-  
+
   // Don't retry 4xx errors (client errors)
   if (error.status >= 400 && error.status < 500) return false;
-  
+
   // Retry network errors, timeouts, and 5xx errors
-  return RETRYABLE_ERRORS.some(retryable => 
+  return RETRYABLE_ERRORS.some(retryable =>
     message.includes(retryable) || name.includes(retryable)
   ) || (error.status >= 500);
 }
@@ -195,21 +187,22 @@ async function apiGet(path, params = {}, options = {}) {
         if (apiError && apiError.code) error.code = apiError.code;
         error.raw = apiError;
 
+        error._metricTracked = true;
         void trackMetric('api_error', {
           endpoint: path,
           method: 'GET',
           status: res.status,
           code: error.code || null,
         });
-        
+
         // Check if we should retry
-        if (attempt < maxRetries && isRetryableError(error)) {
+        if (attempt < maxRetries && isRetryableError(error, signal)) {
           // Use exponential backoff: attempt is always 0-2 for maxRetries=3
           const delayIndex = Math.min(attempt, RETRY_DELAYS.length - 1);
           await sleep(RETRY_DELAYS[delayIndex]);
           continue; // Retry
         }
-        
+
         if (!options?.silent) {
           notifyApiError(error);
         }
@@ -217,20 +210,22 @@ async function apiGet(path, params = {}, options = {}) {
       }
       return data;
     } catch (error) {
-      void trackMetric('api_error', {
-        endpoint: path,
-        method: 'GET',
-        status: error?.status || 0,
-        code: error?.code || null,
-      });
+      if (!error?._metricTracked && error?.name !== 'AbortError') {
+        void trackMetric('api_error', {
+          endpoint: path,
+          method: 'GET',
+          status: error?.status || 0,
+          code: error?.code || null,
+        });
+      }
       // Check if we should retry
-      if (attempt < maxRetries && isRetryableError(error)) {
+      if (attempt < maxRetries && isRetryableError(error, signal)) {
         // Use exponential backoff: attempt is always 0-2 for maxRetries=3
         const delayIndex = Math.min(attempt, RETRY_DELAYS.length - 1);
         await sleep(RETRY_DELAYS[delayIndex]);
         continue; // Retry
       }
-      
+
       if (!options?.silent && !error?.notified) notifyApiError(error);
       throw error;
     } finally {
@@ -246,7 +241,7 @@ async function apiPost(path, body = {}, options = {}) {
   const {
     signal,
     timeout = DEFAULT_TIMEOUT,
-    maxRetries = MAX_RETRIES,
+    maxRetries = 0,
     headers: customHeaders = {},
   } = options;
 
@@ -288,6 +283,7 @@ async function apiPost(path, body = {}, options = {}) {
         error.status = res.status;
         if (apiError?.code) error.code = apiError.code;
         error.raw = apiError;
+        error._metricTracked = true;
 
         void trackMetric('api_error', {
           endpoint: path,
@@ -296,29 +292,31 @@ async function apiPost(path, body = {}, options = {}) {
           code: error.code || null,
         });
 
-        if (attempt < maxRetries && isRetryableError(error)) {
+        if (attempt < maxRetries && isRetryableError(error, signal)) {
           const delayIndex = Math.min(attempt, RETRY_DELAYS.length - 1);
           await sleep(RETRY_DELAYS[delayIndex]);
           continue;
         }
-        
+
         if (!options?.silent) notifyApiError(error);
         throw error;
       }
       return data;
     } catch (error) {
-      void trackMetric('api_error', {
-        endpoint: path,
-        method: 'POST',
-        status: error?.status || 0,
-        code: error?.code || null,
-      });
-      if (attempt < maxRetries && isRetryableError(error)) {
+      if (!error?._metricTracked && error?.name !== 'AbortError') {
+        void trackMetric('api_error', {
+          endpoint: path,
+          method: 'POST',
+          status: error?.status || 0,
+          code: error?.code || null,
+        });
+      }
+      if (attempt < maxRetries && isRetryableError(error, signal)) {
         const delayIndex = Math.min(attempt, RETRY_DELAYS.length - 1);
         await sleep(RETRY_DELAYS[delayIndex]);
         continue;
       }
-      
+
       if (!options?.silent && !error?.notified) notifyApiError(error);
       throw error;
     } finally {
@@ -390,16 +388,15 @@ export const submitQuizAnswer = (
  * Récupère l'explication IA pour une réponse incorrecte.
  */
 export const fetchExplanation = (correctIdOrPayload, wrongId, locale = 'fr') => {
-    const payload =
-      correctIdOrPayload && typeof correctIdOrPayload === 'object'
-        ? correctIdOrPayload
-        : { correctId: correctIdOrPayload, wrongId, locale };
-    const mode = payload?.mode === 'brief' ? 'brief' : 'full';
-    return apiPost(
-      '/api/quiz/explain',
-      payload,
-      { timeout: mode === 'brief' ? 4500 : 8000 }
-    );
+  const payload =
+    correctIdOrPayload && typeof correctIdOrPayload === 'object'
+      ? { ...correctIdOrPayload, mode: 'brief' }
+      : { correctId: correctIdOrPayload, wrongId, locale, mode: 'brief' };
+  return apiPost('/api/quiz/explain', payload, {
+    timeout: 4500,
+    maxRetries: 0,
+    silent: true,
+  });
 };
 
 export const submitBugReport = ({
@@ -408,20 +405,18 @@ export const submitBugReport = ({
   userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '',
   website = '',
 }) => {
-  const headers = REPORTS_WRITE_TOKEN
-    ? { Authorization: `Bearer ${REPORTS_WRITE_TOKEN}` }
-    : {};
-
-  headers['X-Client-Session-Id'] = getClientSessionId();
-  headers['X-Anon-User-Id'] = getAnonUserId();
-  headers['X-Current-Route'] = typeof window !== 'undefined' ? window.location.pathname : '';
+  const headers = {
+    'X-Client-Session-Id': getClientSessionId(),
+    'X-Anon-User-Id': getAnonUserId(),
+    'X-Current-Route': typeof window !== 'undefined' ? window.location.pathname : '',
+  };
 
   return apiPost(
     '/api/reports',
     { description, url, userAgent, website },
     {
       timeout: 10000,
-      maxRetries: 1,
+      maxRetries: 0,
       headers,
     }
   )
@@ -486,39 +481,3 @@ export const getTaxaByIds = (ids, locale = "fr") => {
 
 export const getPackCatalog = () => apiGet("/api/packs");
 export const getHomePackCatalog = (params = {}) => apiGet('/api/packs/home', params);
-
-export const fetchSimilarSpecies = async (taxonId) => {
-  if (!taxonId || !inatFetcher) return [];
-  const url = new URL("https://api.inaturalist.org/v1/identifications/similar_species");
-  url.searchParams.set("taxon_id", taxonId);
-
-  try {
-    const response = await inatFetcher(url.toString(), {
-      headers: { Accept: "application/json" },
-    });
-    let data = {};
-    try {
-      data = await response.json();
-    } catch (_) {
-      // ignore parsing errors
-    }
-
-    if (!response.ok) {
-      const error = new Error(data?.error || "Impossible de charger les espèces similaires.");
-      notifyApiError(error, "Impossible de charger les espèces similaires.");
-      throw error;
-    }
-
-    const results = Array.isArray(data.results)
-      ? data.results
-      : Array.isArray(data.similar_species)
-        ? data.similar_species
-        : [];
-    return results;
-  } catch (error) {
-    if (!error?.notified) {
-      notifyApiError(error, "Impossible de charger les espèces similaires.");
-    }
-    throw error;
-  }
-};

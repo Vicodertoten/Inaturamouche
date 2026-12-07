@@ -13,12 +13,6 @@
 /legal/  /legal  301
 /about  /  200
 /about/  /about  301
-/campus/login  /  200
-/campus/login/  /campus/login  301
-/campus/dashboard  /  200
-/campus/dashboard/  /campus/dashboard  301
-/campus/assignment  /  200
-/campus/assignment/  /campus/assignment  301
 
 # Token routes match one segment only; they must not accept arbitrary subpaths.
 /collection/share/:token  /  200

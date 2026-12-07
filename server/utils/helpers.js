@@ -12,6 +12,10 @@ import { getTaxonName } from '../services/iNaturalistClient.js';
  * Récupérer l'IP du client en tenant compte des proxies
  */
 export function getClientIp(req) {
+  if (req?.isVerifiedCloudflare) {
+    const cfIp = String(req.headers?.['cf-connecting-ip'] || '').trim();
+    if (cfIp) return cfIp;
+  }
   if (Array.isArray(req.ips) && req.ips.length > 0) return req.ips[0];
   return req.ip || req.socket?.remoteAddress || '';
 }

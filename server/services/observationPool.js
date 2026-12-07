@@ -249,7 +249,7 @@ export async function fetchObservationPoolFromInat(
   return { pool, pagesFetched, poolObs: results.length, poolTaxa: taxonList.length };
 }
 
-function ensureConfusionMapBuild({ pool, cacheKey, logger, requestId }) {
+function ensureConfusionMapBuild({ pool, cacheKey, locale = 'fr', logger, requestId }) {
   if (!pool || pool.source === 'degrade-local') return;
   if (pool.confusionMap) return;
   if (!Array.isArray(pool.taxonList) || pool.taxonList.length === 0) return;
@@ -263,7 +263,7 @@ function ensureConfusionMapBuild({ pool, cacheKey, logger, requestId }) {
 
   const buildPromise = (async () => {
     try {
-      pool.confusionMap = await buildConfusionMap(pool, { logger, requestId });
+      pool.confusionMap = await buildConfusionMap(pool, { locale, logger, requestId });
       pool.confusionMapFailedAt = null;
     } catch (err) {
       pool.confusionMapFailedAt = Date.now();
@@ -425,8 +425,10 @@ export async function getObservationPool({
     return fresh.pool;
   };
 
+  const locale = params?.locale || 'fr';
+
   if (cachedEntry && !cachedEntry.isStale) {
-    ensureConfusionMapBuild({ pool: cachedPool, cacheKey, logger, requestId });
+    ensureConfusionMapBuild({ pool: cachedPool, cacheKey, locale, logger, requestId });
     return { pool: cachedPool, pagesFetched: 0, ...poolStats(cachedPool), cacheStatus: 'hit' };
   }
 
@@ -436,7 +438,7 @@ export async function getObservationPool({
       background: true,
       onError: (err) => logger?.warn({ requestId, error: err?.message }, 'Background pool refresh failed'),
     });
-    ensureConfusionMapBuild({ pool: stalePool, cacheKey, logger, requestId });
+    ensureConfusionMapBuild({ pool: stalePool, cacheKey, locale, logger, requestId });
     return { pool: stalePool, pagesFetched: 0, ...poolStats(stalePool), cacheStatus: 'stale' };
   }
 
@@ -445,7 +447,7 @@ export async function getObservationPool({
       allowStale: false,
       background: false,
     });
-    ensureConfusionMapBuild({ pool: freshPool, cacheKey, logger, requestId });
+    ensureConfusionMapBuild({ pool: freshPool, cacheKey, locale, logger, requestId });
     if (fetchedStats) {
       return { pool: freshPool, ...fetchedStats, cacheStatus: 'miss' };
     }

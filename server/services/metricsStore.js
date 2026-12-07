@@ -25,8 +25,13 @@ const state = {
   clientEvents: [],
 };
 
+const PRUNE_INTERVAL_MS = 5 * 60 * 1000;
+const FLUSH_INTERVAL_MS = 60 * 1000;
+const MAX_CLIENT_PROP_KEYS = 20;
+
 let lock = Promise.resolve();
 let flushTimer = null;
+let lastPruneAt = 0;
 
 function runExclusive(task) {
   const next = lock.then(task, task);
@@ -81,9 +86,31 @@ function sanitizeApiEvent(event) {
   };
 }
 
+function sanitizeClientProperties(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= MAX_CLIENT_PROP_KEYS) break;
+    const key = String(k).slice(0, 64);
+    if (!key) continue;
+    if (typeof v === 'string') {
+      out[key] = v.slice(0, 200);
+    } else if (typeof v === 'number' && Number.isFinite(v)) {
+      out[key] = v;
+    } else if (typeof v === 'boolean' || v === null) {
+      out[key] = v;
+    } else {
+      continue;
+    }
+    count += 1;
+  }
+  return out;
+}
+
 function sanitizeClientEvent(event) {
   const ts = Number(event?.ts) || Date.now();
-  const properties = event?.properties && typeof event.properties === 'object' ? event.properties : {};
+  const properties = sanitizeClientProperties(event?.properties);
   return {
     ts,
     name: String(event?.name || '').slice(0, 64),
@@ -109,6 +136,15 @@ function pruneLocked(now = Date.now()) {
   }
   if (state.clientEvents.length > maxClientEvents) {
     state.clientEvents = state.clientEvents.slice(-maxClientEvents);
+  }
+  lastPruneAt = now;
+}
+
+function maybePruneLocked(now = Date.now()) {
+  const apiOverflow = state.apiEvents.length > Math.ceil(maxApiEvents * 1.1);
+  const clientOverflow = state.clientEvents.length > Math.ceil(maxClientEvents * 1.1);
+  if (apiOverflow || clientOverflow || now - lastPruneAt >= PRUNE_INTERVAL_MS) {
+    pruneLocked(now);
   }
 }
 
@@ -150,7 +186,7 @@ function scheduleFlush() {
       await ensureLoadedLocked();
       await persistLocked();
     }).catch(() => {});
-  }, 15000);
+  }, FLUSH_INTERVAL_MS);
   if (typeof flushTimer.unref === 'function') flushTimer.unref();
 }
 
@@ -216,9 +252,19 @@ function aggregateCoreKpi(apiEvents, clientEvents) {
   const apiErrorEvents = clientEvents.filter((event) => event.name === 'api_error');
 
   const appSessions = new Set(appOpenEvents.map(getEventUserId).filter(Boolean));
+  const roundStartSessions = new Set(roundStartEvents.map(getEventUserId).filter(Boolean));
+  const activatedSessionsCount = Array.from(roundStartSessions).filter((id) => appSessions.has(id)).length;
   const errorSessions = new Set(clientErrorEvents.map(getEventUserId).filter(Boolean));
+  const crashedAppSessionsCount = Array.from(errorSessions).filter((id) => appSessions.has(id)).length;
   const crashFreeSessions =
-    appSessions.size > 0 ? Number((((appSessions.size - errorSessions.size) / appSessions.size) * 100).toFixed(2)) : null;
+    appSessions.size > 0
+      ? Number(
+          Math.max(
+            0,
+            Math.min(100, ((appSessions.size - crashedAppSessionsCount) / appSessions.size) * 100)
+          ).toFixed(2)
+        )
+      : null;
 
   const reportSuccessCount = reportEvents.filter((event) => event?.properties?.success === true).length;
 
@@ -247,7 +293,10 @@ function aggregateCoreKpi(apiEvents, clientEvents) {
     },
     kpi: {
       api_error_rate_pct: ratioPct(apiErrors, totalRequests),
-      activation_rate_pct: ratioPct(roundStartEvents.length, appOpenEvents.length),
+      activation_rate_pct:
+        appSessions.size > 0
+          ? ratioPct(activatedSessionsCount, appSessions.size)
+          : ratioPct(Math.min(roundStartEvents.length, appOpenEvents.length), appOpenEvents.length),
       completion_rate_pct: ratioPct(roundCompleteEvents.length, roundStartEvents.length),
       report_success_rate_pct: ratioPct(reportSuccessCount, reportEvents.length),
       crash_free_sessions_pct: crashFreeSessions,
@@ -816,7 +865,7 @@ export async function recordApiMetric({ method, path, status, duration_ms, tags 
   await runExclusive(async () => {
     await ensureLoadedLocked();
     state.apiEvents.push(event);
-    pruneLocked();
+    maybePruneLocked();
     scheduleFlush();
   });
 }
@@ -838,7 +887,7 @@ export async function recordClientEvents(events = []) {
     for (const event of normalized) {
       state.clientEvents.push(event);
     }
-    pruneLocked();
+    maybePruneLocked();
     scheduleFlush();
   });
 

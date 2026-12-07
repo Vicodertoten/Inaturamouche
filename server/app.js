@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { config } from './config/index.js';
 import corsOptions from './config/cors.js';
 import { httpLogger } from './middleware/logging.js';
+import { originVerifyMiddleware } from './middleware/originVerify.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import routes from './routes/index.js';
@@ -29,6 +30,9 @@ export function createApp() {
   if (trustedProxyEntries.length > 0) {
     app.set('trust proxy', trustedProxyEntries);
   }
+
+  // Verify Cloudflare origin secret before any routing or rate limiting
+  app.use(originVerifyMiddleware);
 
   // CORS
   app.use(cors(corsOptions));
@@ -146,7 +150,9 @@ export function createApp() {
       }
       res.set('Vary', 'Origin, Accept-Language');
     } else {
-      res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
     }
     next();
   });

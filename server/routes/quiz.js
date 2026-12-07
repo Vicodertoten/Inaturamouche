@@ -18,36 +18,24 @@ import {
   submitRoundAnswer,
   getBalanceDashboardSnapshot,
 } from '../services/roundStore.js';
-import { config } from '../config/index.js';
+import { config, getMediaLicenseParams } from '../config/index.js';
 import { sendError } from '../utils/http.js';
 import { isAuthorized, isConfiguredToken } from '../utils/auth.js';
 
 const router = Router();
 const { balanceDashboardToken, balanceDashboardRequireToken, nodeEnv } = config;
 const requireBalanceDashboardToken = balanceDashboardRequireToken || nodeEnv === 'production';
-const ARCHIVED_GAME_MODES = new Set(['riddle', 'taxonomic']);
 
 const explainSchema = z
   .object({
     correctId: z.coerce.number().int().positive(),
     wrongId: z.coerce.number().int().positive(),
     locale: z.enum(['fr', 'en', 'nl']).default('fr'),
-    mode: z.enum(['brief', 'full']).default('full'),
+    mode: z.literal('brief').default('brief'),
     packId: z.string().trim().max(120).optional().nullable(),
-    gameMode: z.enum(['easy', 'hard', 'riddle', 'taxonomic']).optional().nullable(),
+    gameMode: z.enum(['easy', 'hard']).optional().nullable(),
     masteryBucket: z.enum(['new', 'fragile', 'familiar']).optional().nullable(),
     confusionBucket: z.enum(['first', 'repeat']).optional().nullable(),
-    imageContext: z
-      .object({
-        source: z.literal('round_photo').default('round_photo'),
-        url: z.string().trim().url().max(2000),
-        width: z.coerce.number().int().positive().max(8000).optional().nullable(),
-        height: z.coerce.number().int().positive().max(8000).optional().nullable(),
-        downscaled: z.boolean().optional().nullable(),
-        inputBucket: z.string().trim().max(32).optional().nullable(),
-      })
-      .optional()
-      .nullable(),
   })
   .refine((data) => data.correctId !== data.wrongId, {
     message: 'correctId and wrongId must differ',
@@ -57,36 +45,21 @@ const explainSchema = z
 const submitAnswerSchema = z.object({
   round_id: z.string().trim().min(8).max(120),
   round_signature: z.string().trim().min(32).max(256),
-  round_action: z
-    .enum(['answer', 'hard_guess', 'taxonomic_select', 'taxonomic_hint'])
-    .optional(),
-  selected_taxon_id: z.union([z.string(), z.number()]).optional(),
-  step_index: z.coerce.number().int().min(0).max(30).optional(),
+  round_action: z.enum(['answer', 'hard_guess']).optional(),
+  selected_taxon_id: z.union([z.string(), z.number()]),
   submission_id: z.string().trim().min(3).max(120).optional(),
   client_session_id: z.string().trim().max(120).optional(),
   seed_session: z.string().trim().max(120).optional(),
-}).superRefine((value, ctx) => {
-  const action = value.round_action || 'answer';
-  const selectedRequired = action === 'answer' || action === 'hard_guess' || action === 'taxonomic_select';
-  const stepRequired = action === 'taxonomic_select' || action === 'taxonomic_hint';
-
-  if (selectedRequired && (value.selected_taxon_id === undefined || value.selected_taxon_id === null)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['selected_taxon_id'],
-      message: 'selected_taxon_id is required for this action',
-    });
-  }
-  if (stepRequired && (value.step_index === undefined || value.step_index === null)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['step_index'],
-      message: 'step_index is required for this action',
-    });
-  }
 });
 
 router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(explainSchema), async (req, res) => {
+  if (!config.aiEnabled) {
+    return sendError(req, res, {
+      status: 503,
+      code: 'AI_DISABLED',
+      message: 'AI explanations are currently disabled.',
+    });
+  }
   const {
     correctId,
     wrongId,
@@ -96,7 +69,6 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
     gameMode,
     masteryBucket,
     confusionBucket,
-    imageContext,
   } = req.valid;
   const logger = req.log;
   const requestId = req.id;
@@ -157,7 +129,6 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
         gameMode,
         masteryBucket,
         confusionBucket,
-        imageContext,
         metricsSessionId,
         metricsAnonUserId,
       }
@@ -217,13 +188,6 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
     const poolRng = hasSeed ? createSeededRandom(`${normalizedSeed}|pool`) : undefined;
 
     const gameMode = game_mode || 'easy';
-    if (ARCHIVED_GAME_MODES.has(gameMode)) {
-      return sendError(req, res, {
-        status: 410,
-        code: 'MODE_ARCHIVED',
-        message: 'This game mode is temporarily archived.',
-      });
-    }
     const geo = hasSeed ? { p: {}, mode: 'global' } : geoParams({ place_id, nelat, nelng, swlat, swlng });
     const params = {
       quality_grade: 'research',
@@ -233,7 +197,7 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
       locale,
       ...geo.p,
     };
-    if (!hasSeed && gameMode !== 'riddle' && (media_type === 'sounds' || media_type === 'both')) {
+    if (!hasSeed && (media_type === 'sounds' || media_type === 'both')) {
       params.sounds = true;
     }
     const monthDayFilter = hasSeed ? null : buildMonthDayFilter(d1, d2);
@@ -276,6 +240,10 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
         if (d2 && isValidISODate(d2)) params.d2 = d2;
       }
     }
+    // Enforce strict Creative Commons media licensing (controlled via MEDIA_LICENSE_MODE)
+    const includeSounds = params.sounds === true || params.sounds === 'true';
+    Object.assign(params, getMediaLicenseParams({ includeSounds }));
+
     // game_mode is intentionally excluded from pool cache key:
     // it doesn't affect the iNat API fetch, so pools are identical across modes.
     const cacheKeyParams = { ...params };
@@ -363,7 +331,6 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
         maxAttempts: item.validation.max_attempts,
         locale: item.validation.locale || locale,
         hardMode: item.validation.hard_mode,
-        taxonomicMode: item.validation.taxonomic_mode,
       });
       item.payload.round_id = round.round_id;
       item.payload.round_signature = round.round_signature;
@@ -409,27 +376,17 @@ router.post('/api/quiz/submit', quizLimiter, validate(submitAnswerSchema), async
       round_signature,
       round_action,
       selected_taxon_id,
-      step_index,
       submission_id,
       client_session_id,
       seed_session,
     } = req.valid;
-    if (round_action === 'taxonomic_select' || round_action === 'taxonomic_hint') {
-      return sendError(req, res, {
-        status: 410,
-        code: 'MODE_ARCHIVED',
-        message: 'This game mode is temporarily archived.',
-      });
-    }
 
     const clientIp = getClientIp(req);
     const normalizedSeedSession = typeof seed_session === 'string' ? seed_session.trim() : '';
-    // For daily challenges, seed_session IS the seed (e.g. "2026-02-15"),
-    // so use the same fixed key pattern as the quiz-question route.
-    const looksLikeDailySeed = /^\d{4}-\d{2}-\d{2}$/.test(normalizedSeedSession);
-    const clientKey = looksLikeDailySeed
-      ? `daily|${normalizedSeedSession}`
-      : client_session_id || clientIp || 'anon';
+    const clientKey =
+      normalizedSeedSession.length > 0
+        ? `daily|${normalizedSeedSession}`
+        : client_session_id || clientIp || 'anon';
 
     const result = await submitRoundAnswer({
       roundId: round_id,
@@ -437,7 +394,6 @@ router.post('/api/quiz/submit', quizLimiter, validate(submitAnswerSchema), async
       clientId: clientKey,
       roundAction: round_action,
       selectedTaxonId: selected_taxon_id,
-      stepIndex: step_index,
       submissionId: submission_id,
       logger: req.log,
       requestId: req.id,

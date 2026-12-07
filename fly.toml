@@ -12,10 +12,12 @@ primary_region = 'cdg'
 [env]
   NODE_ENV = 'production'
   PORT = '8080'
-  AI_EXPLANATION_FULL_ENABLED = 'false'
-  AI_EXPLANATION_FULL_IMAGE_AWARE = 'false'
+  AI_ENABLED = 'false'
+  MEDIA_LICENSE_MODE = 'cc_non_commercial'
   OBSERVATION_POOL_STORE_FILE = '/data/observation-pools.json'
   PACK_PREVIEW_STORE_FILE = '/data/pack-previews.json'
+  METRICS_STORE_FILE = '/data/metrics-store.json'
+  REPORTS_STORE_FILE = '/data/reports-store.json'
 
 [http_service]
   internal_port = 8080
@@ -30,11 +32,18 @@ primary_region = 'cdg'
     hard_limit = 250
     soft_limit = 200
 
+  [[http_service.checks]]
+    grace_period = '10s'
+    interval = '30s'
+    method = 'GET'
+    timeout = '5s'
+    path = '/healthz'
+
 [[vm]]
-  memory = '256mb'
+  memory = '512mb'
   cpu_kind = 'shared'
   cpus = 1
-  memory_mb = 256
+  memory_mb = 512
   count = 1
 
 [[mounts]]
