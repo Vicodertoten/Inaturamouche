@@ -48,6 +48,8 @@ export const corsOptions = {
     'X-Pool-Pages',
     'X-Pool-Obs',
     'X-Pool-Taxa',
+    'X-Pool-Source',
+    'X-Taxonomy-Source',
     'Server-Timing',
     'X-Timing',
   ],

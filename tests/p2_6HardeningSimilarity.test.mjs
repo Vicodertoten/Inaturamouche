@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 
 import {
   CORPUS_SCHEMA_SQL,
+  TAXONOMY_SCHEMA_SQL,
   SIMILARITY_SCHEMA_SQL,
   encodeIdCsv,
   toGeoCell2Deg,
@@ -30,13 +34,21 @@ import {
   openSimilarityStore,
   closeSimilarityStore,
   getConfusionMapForTaxonIds,
+  getSimilarityStoreStatus,
 } from '../server/services/similarityStore.js';
 import { rebuildSimilarityGraph } from '../scripts/r2/harvestSimilarity.mjs';
 import {
   openCorpusStore,
   closeCorpusStore,
+  getCorpusStoreStatus,
+  syncFromR2Manifest,
+  samplePackPoolFromCorpus,
   sampleSeededPoolFromCorpus,
 } from '../server/services/corpusStore.js';
+import {
+  openTaxonomyIndex,
+  closeTaxonomyIndex,
+} from '../server/services/taxonomyIndex.js';
 import { buildQuizQuestion } from '../server/services/questionGenerator.js';
 import { config } from '../server/config/index.js';
 
@@ -314,6 +326,222 @@ test('P2.6.3 + P2.6.4 Standalone similarity-v1.sqlite + deterministic Daily Chal
     globalThis.fetch = origFetch;
     config.corpusR2Enabled = prevCorpusEnabled;
     closeCorpusStore();
+    closeSimilarityStore();
+    await fsp.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P2.7 R2 sync ETag rollback on failure, cache-bust ?v=<sha>, 304 similarity sync, ancestor hydration & stratified sampling', async () => {
+  const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'p27-sync-'));
+  const origFetch = globalThis.fetch;
+  const prevState = {
+    corpusR2Enabled: config.corpusR2Enabled,
+    taxonomyDbEnabled: config.taxonomyDbEnabled,
+    similarityDbEnabled: config.similarityDbEnabled,
+    corpusDbPath: config.corpusDbPath,
+    taxonomyDbPath: config.taxonomyDbPath,
+    similarityDbPath: config.similarityDbPath,
+    snapshotsBaseUrl: config.snapshotsBaseUrl,
+  };
+
+  try {
+    // 1. Build tiny valid gzipped SQLite files for corpus, taxonomy, and similarity (v1 & v2)
+    const buildGzDb = async (filename, buildFn) => {
+      const rawPath = path.join(tmpDir, filename);
+      const db = new DatabaseSync(rawPath);
+      buildFn(db);
+      db.close();
+      const rawBuf = await fsp.readFile(rawPath);
+      const sha256 = crypto.createHash('sha256').update(rawBuf).digest('hex');
+      const gzBuf = zlib.gzipSync(rawBuf);
+      return { gzBuf, sha256 };
+    };
+
+    const corpusArt = await buildGzDb('src-corpus.sqlite', (db) => {
+      db.exec(CORPUS_SCHEMA_SQL);
+      // 1 abundant species (30 obs) + 4 rare species (1 obs each) -> stratified sampling must include all 5 when maxObs=10!
+      const taxa = [
+        { id: 13094, name: 'Parus major', fr: 'Mésange charbonnière', en: 'Great Tit', anc: [48460, 1, 3, 7251, 13092, 13094], count: 30 },
+        { id: 144351, name: 'Cyanistes caeruleus', fr: 'Mésange bleue', en: 'Blue Tit', anc: [48460, 1, 3, 7251, 144350, 144351], count: 1 },
+        { id: 12896, name: 'Erithacus rubecula', fr: 'Rougegorge familier', en: 'European Robin', anc: [48460, 1, 3, 7251, 12895, 12896], count: 1 },
+        { id: 12716, name: 'Turdus merula', fr: 'Merle noir', en: 'Common Blackbird', anc: [48460, 1, 3, 7251, 12715, 12716], count: 1 },
+        { id: 14886, name: 'Fringilla coelebs', fr: 'Pinson des arbres', en: 'Common Chaffinch', anc: [48460, 1, 3, 7251, 14885, 14886], count: 1 },
+      ];
+      const insTax = db.prepare(
+        'INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      );
+      const insObs = db.prepare(
+        'INSERT INTO observations (id, source, taxon_id, uri, lat, lng, place_ids, month, day, has_sound, license_code, photos_json, sounds_json, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      );
+      const insPack = db.prepare('INSERT INTO pack_observations (pack_id, obs_id, taxon_id) VALUES (?, ?, ?)');
+      let obsId = 5000;
+      for (const sp of taxa) {
+        insTax.run(sp.id, sp.name, 'species', 3, encodeIdCsv(sp.anc), '[]', sp.fr, sp.en, sp.en);
+        for (let k = 0; k < sp.count; k++) {
+          obsId += 1;
+          insObs.run(
+            obsId,
+            'inat',
+            sp.id,
+            `https://www.inaturalist.org/observations/${obsId}`,
+            50.85,
+            4.35,
+            ',7008,',
+            5,
+            10,
+            0,
+            'cc-by-nc',
+            JSON.stringify([{ id: obsId, url: `https://media.inaturaquizz.com/media/photos/${obsId}/medium.webp`, license_code: 'cc-by-nc' }]),
+            '[]',
+            Date.now()
+          );
+          insPack.run('belgium_birds', obsId, sp.id);
+        }
+      }
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('observationsCount', '34');
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('taxaCount', '5');
+    });
+
+    const taxArt = await buildGzDb('src-taxonomy.sqlite', (db) => {
+      db.exec(TAXONOMY_SCHEMA_SQL);
+      const ins = db.prepare('INSERT INTO taxa (id, sci, rank, ancestor_ids, fr, en, nl, weight) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+      ins.run(3, 'Aves', 'class', ',48460,1,3,', 'Oiseaux', 'Birds', 'Vogels', 100);
+      ins.run(7251, 'Passeriformes', 'order', ',48460,1,3,7251,', 'Passereaux', 'Perching Birds', 'Zangvogels', 90);
+      ins.run(13092, 'Parus', 'genus', ',48460,1,3,7251,13092,', 'Mésanges vraies', 'True Tits', 'Mezen', 80);
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('taxaCount', '3');
+    });
+
+    const simArtV1 = await buildGzDb('src-sim-v1.sqlite', (db) => {
+      db.exec(SIMILARITY_SCHEMA_SQL);
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('edgesCount', '10');
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('fetchedTaxaCount', '100');
+    });
+
+    const simArtV2 = await buildGzDb('src-sim-v2.sqlite', (db) => {
+      db.exec(SIMILARITY_SCHEMA_SQL);
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('edgesCount', '25');
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('fetchedTaxaCount', '450');
+    });
+
+    closeCorpusStore();
+    closeTaxonomyIndex();
+    closeSimilarityStore();
+
+    config.corpusR2Enabled = true;
+    config.taxonomyDbEnabled = true;
+    config.similarityDbEnabled = true;
+    config.corpusDbPath = path.join(tmpDir, 'live-corpus.sqlite');
+    config.taxonomyDbPath = path.join(tmpDir, 'live-taxonomy.sqlite');
+    config.similarityDbPath = path.join(tmpDir, 'live-similarity.sqlite');
+    config.snapshotsBaseUrl = 'https://media.test/snapshots';
+
+    let failCorpusOnce = true;
+    let currentSim = { art: simArtV1, etag: '"sim-v1"' };
+    const seenUrls = [];
+    const seenManifestIfNoneMatch = [];
+
+    const streamResponse = (buf, headers = {}) =>
+      new Response(Readable.toWeb(Readable.from([buf])), { status: 200, headers });
+
+    globalThis.fetch = async (url, init = {}) => {
+      const urlStr = String(url);
+      seenUrls.push(urlStr);
+      const inm = init?.headers?.['If-None-Match'] || null;
+
+      if (urlStr === 'https://media.test/snapshots/manifest.json') {
+        seenManifestIfNoneMatch.push(inm);
+        if (inm === '"manifest-v1"') {
+          return new Response(null, { status: 304, headers: { etag: '"manifest-v1"' } });
+        }
+        return new Response(
+          JSON.stringify({
+            corpus: { url: 'https://media.test/snapshots/corpus-v1.sqlite.gz', sha256: corpusArt.sha256 },
+            taxonomy: { url: 'https://media.test/snapshots/taxonomy-v1.sqlite.gz', sha256: taxArt.sha256 },
+          }),
+          { status: 200, headers: { etag: '"manifest-v1"', 'content-type': 'application/json' } }
+        );
+      }
+
+      if (urlStr.startsWith('https://media.test/snapshots/corpus-v1.sqlite.gz')) {
+        if (failCorpusOnce) {
+          failCorpusOnce = false;
+          return new Response('stale edge glitch', { status: 503 });
+        }
+        return streamResponse(corpusArt.gzBuf);
+      }
+
+      if (urlStr.startsWith('https://media.test/snapshots/taxonomy-v1.sqlite.gz')) {
+        return streamResponse(taxArt.gzBuf);
+      }
+
+      if (urlStr === 'https://media.test/snapshots/similarity-manifest.json') {
+        if (inm === currentSim.etag) {
+          return new Response(null, { status: 304, headers: { etag: currentSim.etag } });
+        }
+        return new Response(
+          JSON.stringify({
+            similarity: { url: 'https://media.test/snapshots/similarity-v1.sqlite.gz', sha256: currentSim.art.sha256 },
+          }),
+          { status: 200, headers: { etag: currentSim.etag, 'content-type': 'application/json' } }
+        );
+      }
+
+      if (urlStr.startsWith('https://media.test/snapshots/similarity-v1.sqlite.gz')) {
+        return streamResponse(currentSim.art.gzBuf);
+      }
+
+      return new Response('not found', { status: 404 });
+    };
+
+    // Poll 1: corpus download fails transiently -> ETag must NOT be committed!
+    const r1 = await syncFromR2Manifest();
+    assert.equal(r1.corpusReady, false);
+    assert.equal(r1.taxonomyReady, true);
+    assert.equal(r1.similarityReady, true);
+    assert.equal(getSimilarityStoreStatus().edgesCount, 10);
+
+    // Poll 2: retries WITHOUT If-None-Match -> corpus succeeds with ?v=<sha12> cache-bust!
+    const r2 = await syncFromR2Manifest();
+    assert.equal(seenManifestIfNoneMatch[1], null, 'Failed corpus sync must NOT commit manifest ETag');
+    assert.equal(r2.corpusReady, true);
+    assert.equal(getCorpusStoreStatus().observationsCount, 34);
+    assert.ok(
+      seenUrls.some((u) => u.includes(`corpus-v1.sqlite.gz?v=${corpusArt.sha256.slice(0, 12)}`)),
+      'Corpus download URL must include ?v=<sha12> cache-bust param'
+    );
+
+    // Poll 3: main manifest returns 304, while nocturnal similarity-manifest updated to v2 -> MUST still sync similarity!
+    currentSim = { art: simArtV2, etag: '"sim-v2"' };
+    const r3 = await syncFromR2Manifest();
+    assert.equal(seenManifestIfNoneMatch[2], '"manifest-v1"');
+    assert.equal(r3.notModified, true);
+    assert.equal(r3.similarityReady, true);
+    assert.equal(getSimilarityStoreStatus().edgesCount, 25, 'Similarity DB must update even when main manifest is 304');
+    assert.ok(
+      seenUrls.some((u) => u.includes(`similarity-v1.sqlite.gz?v=${simArtV2.sha256.slice(0, 12)}`)),
+      'Similarity download URL must include ?v=<sha12> cache-bust param'
+    );
+
+    // Verify stratified sampling + on-the-fly localized ancestors hydration from taxonomy-v1.sqlite
+    assert.equal(openTaxonomyIndex(config.taxonomyDbPath), true);
+    const poolFr = samplePackPoolFromCorpus('belgium_birds', { locale: 'fr', maxObs: 10, bypassCache: true });
+    assert.ok(poolFr);
+    assert.equal(poolFr.taxonList.length, 5, 'Stratified sampling must guarantee all 5 species (incl. 1-obs rare species) in 10-obs sample');
+    const parus = poolFr.taxaById.get('13094');
+    assert.ok(parus);
+    assert.deepEqual(
+      parus.ancestors.map((a) => ({ id: a.id, rank: a.rank, name: a.name, common: a.preferred_common_name })),
+      [
+        { id: 3, rank: 'class', name: 'Aves', common: 'Oiseaux' },
+        { id: 7251, rank: 'order', name: 'Passeriformes', common: 'Passereaux' },
+        { id: 13092, rank: 'genus', name: 'Parus', common: 'Mésanges vraies' },
+      ]
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    Object.assign(config, prevState);
+    closeCorpusStore();
+    closeTaxonomyIndex();
     closeSimilarityStore();
     await fsp.rm(tmpDir, { recursive: true, force: true });
   }

@@ -26,6 +26,7 @@ const FUZZY_SHORT_PREFIX_LIMIT = 180;
 let dbInstance = null;
 let dbPathLoaded = null;
 let dbMeta = null;
+let loadedSha256 = '';
 let syncInFlight = null;
 
 function resolveDbPath(target = config.taxonomyDbPath) {
@@ -43,6 +44,7 @@ function closeDbQuietly() {
     dbInstance = null;
     dbPathLoaded = null;
     dbMeta = null;
+    loadedSha256 = '';
   }
 }
 
@@ -89,6 +91,7 @@ export function getTaxonomyIndexStatus() {
     dbPath: dbPathLoaded,
     taxaCount: Number(dbMeta?.taxaCount || 0),
     builtAt: dbMeta?.builtAt || null,
+    sha256: loadedSha256 || null,
   };
 }
 
@@ -122,6 +125,7 @@ export async function syncTaxonomyIndexFromManifest(manifest, { logger, force = 
     }
 
     if (dbInstance && expectedSha && currentSha === expectedSha) {
+      loadedSha256 = currentSha;
       return true;
     }
 
@@ -133,13 +137,18 @@ export async function syncTaxonomyIndexFromManifest(manifest, { logger, force = 
       if (expectedSha) {
         await fsp.writeFile(shaFile, expectedSha, 'utf8');
       }
-      return openTaxonomyIndex(targetPath, { logger });
+      const opened = openTaxonomyIndex(targetPath, { logger });
+      if (opened && expectedSha) {
+        loadedSha256 = expectedSha;
+      }
+      return opened;
     } catch (err) {
       await fsp.unlink(tmpPath).catch(() => {});
       logger?.warn?.({ error: err?.message, url: taxonomyMeta.url }, 'Taxonomy DB sync from R2 failed');
       // Re-open previous valid file if it exists
       if (!dbInstance && fs.existsSync(targetPath)) {
         openTaxonomyIndex(targetPath, { logger });
+        loadedSha256 = currentSha;
       }
       return Boolean(dbInstance);
     }
@@ -307,26 +316,30 @@ export function getTaxaDetailsLocal(ids, locale = 'fr') {
   );
   if (cleanIds.length === 0) return new Map();
 
-  const placeholders = cleanIds.map(() => '?').join(',');
-  const rows = dbInstance
-    .prepare(`SELECT id, sci, rank, ancestor_ids, fr, en, nl FROM taxa WHERE id IN (${placeholders})`)
-    .all(...cleanIds);
-
   const out = new Map();
-  for (const row of rows) {
-    out.set(String(row.id), {
-      id: row.id,
-      name: row.sci,
-      rank: row.rank,
-      preferred_common_name: row[effectiveLocale] || row.en || null,
-      english_common_name: row.en || null,
-      ancestor_ids: decodeIdCsv(row.ancestor_ids),
-      names: {
-        fr: row.fr || null,
-        en: row.en || null,
-        nl: row.nl || null,
-      },
-    });
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < cleanIds.length; i += CHUNK_SIZE) {
+    const chunk = cleanIds.slice(i, i + CHUNK_SIZE);
+    const placeholders = chunk.map(() => '?').join(',');
+    const rows = dbInstance
+      .prepare(`SELECT id, sci, rank, ancestor_ids, fr, en, nl FROM taxa WHERE id IN (${placeholders})`)
+      .all(...chunk);
+
+    for (const row of rows) {
+      out.set(String(row.id), {
+        id: row.id,
+        name: row.sci,
+        rank: row.rank,
+        preferred_common_name: row[effectiveLocale] || row.en || null,
+        english_common_name: row.en || null,
+        ancestor_ids: decodeIdCsv(row.ancestor_ids),
+        names: {
+          fr: row.fr || null,
+          en: row.en || null,
+          nl: row.nl || null,
+        },
+      });
+    }
   }
   return out;
 }

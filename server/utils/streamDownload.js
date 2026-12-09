@@ -10,6 +10,14 @@ import crypto from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+export function appendVersionQuery(url, versionToken) {
+  const token = String(versionToken || '').trim().slice(0, 12);
+  if (!url || !token) return url;
+  if (/[?&]v=/.test(url)) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}v=${encodeURIComponent(token)}`;
+}
+
 export async function downloadGunzipVerifyToFile(
   url,
   tmpPath,
@@ -17,14 +25,15 @@ export async function downloadGunzipVerifyToFile(
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const fetchUrl = expectedSha ? appendVersionQuery(url, expectedSha) : url;
 
   try {
-    const response = await fetch(url, {
+    const response = await fetch(fetchUrl, {
       signal: controller.signal,
       headers: { 'User-Agent': userAgent },
     });
     if (!response.ok || !response.body) {
-      throw new Error(`HTTP ${response.status} fetching ${url}`);
+      throw new Error(`HTTP ${response.status} fetching ${fetchUrl}`);
     }
 
     await fsp.mkdir(path.dirname(tmpPath), { recursive: true });

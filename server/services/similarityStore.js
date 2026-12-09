@@ -115,6 +115,7 @@ export async function syncSimilarityFromR2({ logger, force = false } = {}) {
 
     const manifestUrl = `${config.snapshotsBaseUrl}/similarity-manifest.json`;
     let manifest = null;
+    let candidateEtag = null;
     try {
       const headers = { 'User-Agent': 'iNaturaQuizz-API/2.0' };
       if (lastManifestEtag && !force) {
@@ -131,7 +132,7 @@ export async function syncSimilarityFromR2({ logger, force = false } = {}) {
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} fetching ${manifestUrl}`);
       }
-      lastManifestEtag = res.headers.get('etag') || lastManifestEtag;
+      candidateEtag = res.headers.get('etag') || null;
       manifest = await res.json();
     } catch (err) {
       logger?.warn?.({ error: err?.message, manifestUrl }, 'Failed to fetch similarity-manifest.json');
@@ -150,6 +151,7 @@ export async function syncSimilarityFromR2({ logger, force = false } = {}) {
     }
 
     if (dbInstance && expectedSha && currentSha === expectedSha) {
+      if (candidateEtag) lastManifestEtag = candidateEtag;
       return true;
     }
 
@@ -161,7 +163,11 @@ export async function syncSimilarityFromR2({ logger, force = false } = {}) {
       if (expectedSha) {
         await fsp.writeFile(shaFile, expectedSha, 'utf8');
       }
-      return openSimilarityStore(targetPath, { logger });
+      const opened = openSimilarityStore(targetPath, { logger });
+      if (opened && candidateEtag) {
+        lastManifestEtag = candidateEtag;
+      }
+      return opened;
     } catch (err) {
       await fsp.unlink(tmpPath).catch(() => {});
       logger?.warn?.({ error: err?.message, url: simMeta.url }, 'Similarity DB sync from R2 failed');

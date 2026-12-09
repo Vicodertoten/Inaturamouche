@@ -10,13 +10,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config/index.js';
 import { decodeIdCsv } from '../../shared/corpusSchema.js';
 import { createSeededRandom, shuffleFisherYates } from '../../lib/quiz-utils.js';
-import { syncTaxonomyIndexFromManifest } from './taxonomyIndex.js';
+import {
+  syncTaxonomyIndexFromManifest,
+  isTaxonomyIndexReady,
+  getTaxonomyIndexStatus,
+  getTaxaDetailsLocal,
+} from './taxonomyIndex.js';
 import {
   syncSimilarityFromR2,
   isSimilarityStoreReady,
   getConfusionMapForTaxonIds,
 } from './similarityStore.js';
-import { downloadGunzipVerifyToFile } from '../utils/streamDownload.js';
+import { appendVersionQuery, downloadGunzipVerifyToFile } from '../utils/streamDownload.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
@@ -139,8 +144,8 @@ export function getCorpusPreviewForPack(packId) {
  * previews.json, and taxonomy-v1.sqlite.gz to /data.
  */
 export async function syncFromR2Manifest({ logger, force = false } = {}) {
-  if (!config.corpusR2Enabled && !config.taxonomyDbEnabled && !force) {
-    return { corpusReady: Boolean(dbInstance), taxonomyReady: false };
+  if (!config.corpusR2Enabled && !config.taxonomyDbEnabled && !config.similarityDbEnabled && !force) {
+    return { corpusReady: Boolean(dbInstance), taxonomyReady: false, similarityReady: false };
   }
   if (syncInFlight) return syncInFlight;
 
@@ -155,6 +160,7 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
 
     const manifestUrl = `${config.snapshotsBaseUrl}/manifest.json`;
     let manifest = null;
+    let candidateEtag = null;
     try {
       const headers = { 'User-Agent': 'iNaturaQuizz-API/2.0' };
       if (lastManifestEtag && !force) {
@@ -162,22 +168,29 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
       }
       const res = await fetch(manifestUrl, { headers });
       if (res.status === 304) {
-        return { corpusReady: Boolean(dbInstance), notModified: true };
+        // Always check standalone similarity-manifest.json even when main manifest.json is 304
+        const similarityReady = await syncSimilarityFromR2({ logger, force });
+        return { corpusReady: Boolean(dbInstance), notModified: true, similarityReady };
       }
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} fetching ${manifestUrl}`);
       }
-      lastManifestEtag = res.headers.get('etag') || lastManifestEtag;
+      candidateEtag = res.headers.get('etag') || null;
       manifest = await res.json();
     } catch (err) {
       logger?.warn?.({ error: err?.message, manifestUrl }, 'Failed to fetch R2 manifest');
-      return { corpusReady: Boolean(dbInstance), error: err?.message };
+      const similarityReady = await syncSimilarityFromR2({ logger, force });
+      return { corpusReady: Boolean(dbInstance), similarityReady, error: err?.message };
     }
 
-    // Sync previews.json quickly if available
+    // Sync previews.json quickly if available (with cache-bust token)
     if (config.corpusR2Enabled && manifest?.previews?.url) {
       try {
-        const pRes = await fetch(manifest.previews.url, {
+        const previewsUrl = appendVersionQuery(
+          manifest.previews.url,
+          manifest.previews.sha256 || manifest.generatedAt || manifest.corpus?.sha256
+        );
+        const pRes = await fetch(previewsUrl, {
           headers: { 'User-Agent': 'iNaturaQuizz-API/2.0' },
         });
         if (pRes.ok) {
@@ -197,6 +210,7 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
     }
 
     // Sync corpus-v1.sqlite.gz if sha256 changed
+    let corpusSyncedOk = true;
     if (config.corpusR2Enabled && manifest?.corpus?.url) {
       const expectedSha = String(manifest.corpus.sha256 || '').trim();
       let currentSha = '';
@@ -215,8 +229,9 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
           if (expectedSha) {
             await fsp.writeFile(shaFile, expectedSha, 'utf8');
           }
-          openCorpusStore(targetPath, { logger });
+          corpusSyncedOk = openCorpusStore(targetPath, { logger });
         } catch (err) {
+          corpusSyncedOk = false;
           await fsp.unlink(tmpPath).catch(() => {});
           logger?.warn?.({ error: err?.message, url: manifest.corpus.url }, 'Corpus DB sync from R2 failed');
           if (!dbInstance && fs.existsSync(targetPath)) {
@@ -231,6 +246,19 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
       syncTaxonomyIndexFromManifest(manifest, { logger, force }),
       syncSimilarityFromR2({ logger, force }),
     ]);
+
+    // Only commit manifest ETag after both corpus and taxonomy match expected SHAs,
+    // so transient CDN/network errors automatically retry on the next poll.
+    const expectedTaxSha = String(manifest?.taxonomy?.sha256 || '').trim();
+    const taxonomySyncedOk =
+      !config.taxonomyDbEnabled ||
+      !manifest?.taxonomy?.url ||
+      (taxonomyReady && (!expectedTaxSha || getTaxonomyIndexStatus().sha256 === expectedTaxSha));
+
+    if (candidateEtag && corpusSyncedOk && taxonomySyncedOk) {
+      lastManifestEtag = candidateEtag;
+    }
+
     return { corpusReady: Boolean(dbInstance), taxonomyReady, similarityReady };
   })().finally(() => {
     syncInFlight = null;
@@ -239,7 +267,7 @@ export async function syncFromR2Manifest({ logger, force = false } = {}) {
   return syncInFlight;
 }
 
-function hydrateTaxonRow(row, locale) {
+function hydrateTaxonRow(row, locale, ancestorDetailsMap = null) {
   const effectiveLocale = VALID_LOCALES.has(locale) ? locale : 'fr';
   const localizedName =
     effectiveLocale === 'fr'
@@ -248,10 +276,11 @@ function hydrateTaxonRow(row, locale) {
         ? row.name_nl || row.name_en || null
         : row.name_en || row.name_fr || null;
 
+  const ancestorIds = decodeIdCsv(row.ancestor_ids);
   let ancestors = [];
   try {
     const parsedAnc = JSON.parse(row.ancestors_json || '[]');
-    if (Array.isArray(parsedAnc)) {
+    if (Array.isArray(parsedAnc) && parsedAnc.length > 0) {
       ancestors = parsedAnc.map((a) => ({
         id: a.id,
         name: a.name,
@@ -261,6 +290,20 @@ function hydrateTaxonRow(row, locale) {
     }
   } catch {
     ancestors = [];
+  }
+
+  // Fallback hydration from local taxonomy-v1.sqlite (<0.5ms batched) when ancestors_json is empty
+  if (ancestors.length === 0 && ancestorDetailsMap && ancestorIds.length > 0) {
+    ancestors = ancestorIds
+      .filter((aid) => aid !== row.id)
+      .map((aid) => ancestorDetailsMap.get(String(aid)))
+      .filter(Boolean)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        rank: a.rank,
+        preferred_common_name: a.preferred_common_name || null,
+      }));
   }
 
   let defaultPhoto = null;
@@ -280,7 +323,7 @@ function hydrateTaxonRow(row, locale) {
     english_common_name: row.name_en || null,
     rank: row.rank || 'species',
     iconic_taxon_id: row.iconic_taxon_id || null,
-    ancestor_ids: decodeIdCsv(row.ancestor_ids),
+    ancestor_ids: ancestorIds,
     ancestors,
     wikipedia_url: row.wikipedia_url || null,
     url: `https://www.inaturalist.org/taxa/${row.id}`,
@@ -327,9 +370,25 @@ function buildHydratedPoolFromRows(db, obsRows, { locale = 'fr', source = 'r2-co
     )
     .all(...uniqueTaxonIds);
 
+  // One batched local SQLite lookup to hydrate named ancestors (fr/en/nl) for taxa enriched via DwC-A
+  let ancestorDetailsMap = null;
+  if (isTaxonomyIndexReady()) {
+    const missingAncestorIds = new Set();
+    for (const row of taxonRows) {
+      if (!row.ancestors_json || row.ancestors_json === '[]') {
+        for (const aid of decodeIdCsv(row.ancestor_ids)) {
+          if (aid !== row.id) missingAncestorIds.add(aid);
+        }
+      }
+    }
+    if (missingAncestorIds.size > 0) {
+      ancestorDetailsMap = getTaxaDetailsLocal(Array.from(missingAncestorIds), locale);
+    }
+  }
+
   const taxaById = new Map();
   for (const row of taxonRows) {
-    taxaById.set(String(row.id), hydrateTaxonRow(row, locale));
+    taxaById.set(String(row.id), hydrateTaxonRow(row, locale, ancestorDetailsMap));
   }
 
   const byTaxon = new Map();
@@ -418,14 +477,21 @@ export function samplePackPoolFromCorpus(packId, { locale = 'fr', maxObs = 240, 
     }
   }
 
-  // Pull up to maxObs balanced across distinct species (randomized ordering so repeat sessions stay fresh)
+  // Stratified per-species sampling: ensures rare species (1-2 obs) have equal sampling odds
+  // alongside abundant species (10+ obs) while still filling up to maxObs when a pack has fewer species.
   const rows = dbInstance
     .prepare(
-      `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
-       FROM pack_observations po
-       JOIN observations o ON o.id = po.obs_id
-       WHERE po.pack_id = ?
-       ORDER BY RANDOM()
+      `WITH ranked AS (
+         SELECT
+           o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json,
+           ROW_NUMBER() OVER (PARTITION BY po.taxon_id ORDER BY RANDOM()) AS rn
+         FROM pack_observations po
+         JOIN observations o ON o.id = po.obs_id
+         WHERE po.pack_id = ?
+       )
+       SELECT id, taxon_id, uri, month, day, photos_json, sounds_json
+       FROM ranked
+       ORDER BY rn ASC, RANDOM()
        LIMIT ?`
     )
     .all(packId, maxObs);
@@ -518,11 +584,17 @@ export function queryCustomPoolFromCorpus({
 
   const rows = dbInstance
     .prepare(
-      `SELECT o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json
-       FROM observations o
-       JOIN taxa t ON t.id = o.taxon_id
-       ${whereSql}
-       ORDER BY RANDOM()
+      `WITH ranked AS (
+         SELECT
+           o.id, o.taxon_id, o.uri, o.month, o.day, o.photos_json, o.sounds_json,
+           ROW_NUMBER() OVER (PARTITION BY o.taxon_id ORDER BY RANDOM()) AS rn
+         FROM observations o
+         JOIN taxa t ON t.id = o.taxon_id
+         ${whereSql}
+       )
+       SELECT id, taxon_id, uri, month, day, photos_json, sounds_json
+       FROM ranked
+       ORDER BY rn ASC, RANDOM()
        LIMIT ?`
     )
     .all(...bind, queryLimit);
