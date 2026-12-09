@@ -53,6 +53,7 @@ function HardMode() {
   const feedbackTimeoutRef = useRef(null);
   const panelTimeoutRef = useRef(null);
   const questionRef = useRef(question);
+  const roundSignatureRef = useRef(question?.round_signature || null);
 
   const soundUrl = normalizeMediaUrl(question?.sounds?.[0]?.file_url);
   const soundType = getAudioMimeType(soundUrl);
@@ -63,6 +64,7 @@ function HardMode() {
 
   useEffect(() => {
     questionRef.current = question;
+    roundSignatureRef.current = question?.round_signature || null;
     setIncorrectGuessIds([]);
     setGuesses(maxGuesses);
     setRoundStatus('playing');
@@ -126,9 +128,10 @@ function HardMode() {
 
       setIsGuessing(true);
       try {
+        const activeSignature = roundSignatureRef.current || question.round_signature;
         const result = await submitQuizAnswer({
           roundId: question.round_id,
-          roundSignature: question.round_signature,
+          roundSignature: activeSignature,
           selectedTaxonId: selection.id,
           roundAction: 'hard_guess',
           seedSession: dailySeedSession,
@@ -136,6 +139,9 @@ function HardMode() {
 
         if (questionRef.current !== question) return;
 
+        if (typeof result?.round_signature === 'string' && result.round_signature.length > 0) {
+          roundSignatureRef.current = result.round_signature;
+        }
         setValidationResult(result);
 
         const hardState = result?.hard_state || {};

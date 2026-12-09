@@ -1,11 +1,23 @@
 // server/services/roundStore.js
-// In-memory signed round store (HMAC + TTL + anti double-submit)
+// Stateless AES-256-GCM + in-memory hot-cache round store (multi-machine Fly.io ready).
 
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import { SmartCache } from '../../lib/smart-cache.js';
 import { config } from '../config/index.js';
 import { getFullTaxaDetails } from './iNaturalistClient.js';
 import taxonDetailsCache from '../cache/taxonDetailsCache.js';
+import { getTaxonByIdLocal } from './corpusStore.js';
+import { isTaxonomyIndexReady, getTaxaDetailsLocal } from './taxonomyIndex.js';
+import { recordPlayerConfusion } from './confusionTelemetry.js';
 
 const {
   roundStateTtl: ROUND_STATE_TTL_MS,
@@ -29,6 +41,101 @@ const balanceEvents = [];
 const DEFAULT_DEV_SECRET = 'dev-round-secret-change-me';
 const DEFAULT_HARD_MAX_GUESSES = 3;
 const GAME_MODES = ['easy', 'hard'];
+const LOCALES = ['fr', 'en', 'nl'];
+const STATELESS_TOKEN_PREFIX = 'v2.';
+
+let cachedAesSecret = null;
+let cachedAesKey = null;
+
+function resolveAesKey() {
+  const secret = resolveSigningSecret();
+  if (cachedAesKey && cachedAesSecret === secret) {
+    return cachedAesKey;
+  }
+  cachedAesKey = Buffer.from(
+    hkdfSync('sha256', Buffer.from(secret, 'utf8'), Buffer.from('inaturaquizz-round-v2'), Buffer.from('aes-256-gcm'), 32)
+  );
+  cachedAesSecret = secret;
+  return cachedAesKey;
+}
+
+function hashClientId(clientId) {
+  return createHash('sha256')
+    .update(String(clientId || 'anon'))
+    .digest('base64url')
+    .slice(0, 12);
+}
+
+function extractObsIdFromUrl(url) {
+  if (typeof url !== 'string') return null;
+  const match = url.match(/\/observations\/(\d+)/);
+  if (!match) return null;
+  const n = Number.parseInt(match[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function encryptRoundToken({
+  roundId,
+  clientId,
+  gameMode,
+  locale,
+  correctTaxonId,
+  obsId,
+  expiresAt,
+  maxGuesses = 1,
+  guessesUsed = 0,
+  basePoints = 30,
+}) {
+  const modeIdx = Math.max(0, GAME_MODES.indexOf(gameMode));
+  const localeIdx = Math.max(0, LOCALES.indexOf(locale));
+  const payload = JSON.stringify([
+    String(roundId),
+    hashClientId(clientId),
+    modeIdx,
+    localeIdx,
+    String(correctTaxonId),
+    obsId ? Number(obsId) : null,
+    Math.trunc(Number(expiresAt)),
+    Math.max(1, Number(maxGuesses) || 1),
+    Math.max(0, Number(guessesUsed) || 0),
+    Math.max(0, Number(basePoints) || 0),
+  ]);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', resolveAesKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${STATELESS_TOKEN_PREFIX}${Buffer.concat([iv, authTag, ciphertext]).toString('base64url')}`;
+}
+
+function decryptRoundToken(token) {
+  if (typeof token !== 'string' || !token.startsWith(STATELESS_TOKEN_PREFIX)) return null;
+  try {
+    const raw = Buffer.from(token.slice(STATELESS_TOKEN_PREFIX.length), 'base64url');
+    if (raw.length < 12 + 16 + 2) return null;
+    const iv = raw.subarray(0, 12);
+    const authTag = raw.subarray(12, 28);
+    const ciphertext = raw.subarray(28);
+    const decipher = createDecipheriv('aes-256-gcm', resolveAesKey(), iv);
+    decipher.setAuthTag(authTag);
+    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+    const arr = JSON.parse(plaintext);
+    if (!Array.isArray(arr) || arr.length < 10) return null;
+    return {
+      roundId: String(arr[0]),
+      clientHash: String(arr[1]),
+      gameMode: GAME_MODES[arr[2]] || 'easy',
+      locale: LOCALES[arr[3]] || 'fr',
+      correctTaxonId: String(arr[4]),
+      obsId: arr[5] ? Number(arr[5]) : null,
+      expiresAt: Number(arr[6]),
+      maxGuesses: Math.max(1, Number(arr[7]) || 1),
+      guessesUsed: Math.max(0, Number(arr[8]) || 0),
+      basePoints: Math.max(0, Number(arr[9]) || 0),
+    };
+  } catch {
+    return null;
+  }
+}
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, Number(value) || 0));
@@ -133,6 +240,12 @@ export function __resetRoundStoreForTests() {
   balanceEvents.length = 0;
 }
 
+/** @internal Clear only in-memory caches to simulate Fly.io restart / multi-machine failover. */
+export function __clearRoundCacheOnlyForTests() {
+  roundCache.clear();
+  submissionDedupCache.clear();
+}
+
 const resolveSigningSecret = () =>
   roundHmacSecret && String(roundHmacSecret).trim().length > 0
     ? String(roundHmacSecret)
@@ -204,6 +317,7 @@ const toRoundPublicResult = (result) => {
   if (result.hard_state) payload.hard_state = result.hard_state;
   if (result.selected_taxon) payload.selected_taxon = result.selected_taxon;
   if (result.guess_outcome) payload.guess_outcome = result.guess_outcome;
+  if (result.round_signature) payload.round_signature = result.round_signature;
 
   return payload;
 };
@@ -243,6 +357,7 @@ export function createRoundSession({
   correctTaxonId,
   correctAnswer,
   inaturalistUrl,
+  obsId = null,
   maxAttempts = 1,
   locale = 'fr',
   hardMode,
@@ -258,14 +373,20 @@ export function createRoundSession({
     err.code = 'INVALID_GAME_MODE';
     throw err;
   }
+  const normalizedLocale = LOCALES.includes(String(locale || 'fr')) ? String(locale) : 'fr';
+  const resolvedObsId = Number.isFinite(Number(obsId)) && Number(obsId) > 0
+    ? Number(obsId)
+    : extractObsIdFromUrl(inaturalistUrl);
+
   const round = {
     roundId,
     clientId: String(clientId || 'anon'),
-    locale: String(locale || 'fr'),
+    locale: normalizedLocale,
     gameMode: normalizedGameMode,
     correctTaxonId: String(correctTaxonId),
     correctAnswer: correctAnswer || null,
-    inaturalistUrl: inaturalistUrl || null,
+    inaturalistUrl: inaturalistUrl || (resolvedObsId ? `https://www.inaturalist.org/observations/${resolvedObsId}` : null),
+    obsId: resolvedObsId,
     expiresAt,
     nonce,
     finalized: false,
@@ -285,11 +406,17 @@ export function createRoundSession({
   }
 
   roundCache.set(roundId, round);
-  const signature = signRound({
+  const signature = encryptRoundToken({
     roundId,
     clientId: round.clientId,
+    gameMode: normalizedGameMode,
+    locale: normalizedLocale,
+    correctTaxonId: round.correctTaxonId,
+    obsId: resolvedObsId,
     expiresAt,
-    nonce,
+    maxGuesses: round.hardState?.maxGuesses ?? round.maxAttempts,
+    guessesUsed: 0,
+    basePoints: round.hardState?.basePoints ?? 0,
   });
 
   return {
@@ -347,7 +474,48 @@ function assertSelectedTaxon(selectedTaxonId) {
   return selected;
 }
 
+function resolveTaxonFromLocalStores(taxonId, locale) {
+  const fromCorpus = getTaxonByIdLocal(taxonId, locale);
+  if (fromCorpus) return fromCorpus;
+
+  if (!isTaxonomyIndexReady()) return null;
+  const map = getTaxaDetailsLocal([taxonId], locale);
+  const entry = map.get(String(taxonId));
+  if (!entry) return null;
+
+  const ancIds = Array.isArray(entry.ancestor_ids)
+    ? entry.ancestor_ids.filter((aid) => aid !== entry.id)
+    : [];
+  const ancMap = ancIds.length > 0 ? getTaxaDetailsLocal(ancIds, locale) : new Map();
+  const ancestors = ancIds
+    .map((aid) => ancMap.get(String(aid)))
+    .filter(Boolean)
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      rank: a.rank,
+      preferred_common_name: a.preferred_common_name || null,
+    }));
+
+  return {
+    id: entry.id,
+    name: entry.name,
+    preferred_common_name: entry.preferred_common_name || null,
+    common_name: entry.preferred_common_name || null,
+    rank: entry.rank || 'species',
+    iconic_taxon_id: null,
+    ancestor_ids: entry.ancestor_ids || [],
+    ancestors,
+    wikipedia_url: null,
+    url: `https://www.inaturalist.org/taxa/${entry.id}`,
+    default_photo: null,
+  };
+}
+
 async function fetchSelectedTaxonDetail(selectedTaxonId, locale, logger, requestId) {
+  const local = resolveTaxonFromLocalStores(selectedTaxonId, locale);
+  if (local?.id) return local;
+
   const details = await getFullTaxaDetails(
     [selectedTaxonId],
     locale,
@@ -364,6 +532,37 @@ async function fetchSelectedTaxonDetail(selectedTaxonId, locale, logger, request
   return detail;
 }
 
+async function hydrateCorrectAnswerIfMissing(round, { logger, requestId } = {}) {
+  if (round.correctAnswer) return round.correctAnswer;
+  const local = resolveTaxonFromLocalStores(round.correctTaxonId, round.locale);
+  if (local) {
+    round.correctAnswer = local;
+    return local;
+  }
+  try {
+    const details = await getFullTaxaDetails(
+      [round.correctTaxonId],
+      round.locale,
+      { logger, requestId, fallbackDetails: new Map() },
+      taxonDetailsCache
+    );
+    if (Array.isArray(details) && details[0]) {
+      round.correctAnswer = details[0];
+      return details[0];
+    }
+  } catch {
+    // fallback minimal object below
+  }
+  round.correctAnswer = {
+    id: Number(round.correctTaxonId) || round.correctTaxonId,
+    name: null,
+    preferred_common_name: null,
+    ancestors: [],
+    url: `https://www.inaturalist.org/taxa/${round.correctTaxonId}`,
+  };
+  return round.correctAnswer;
+}
+
 async function processHardGuess(round, selectedTaxonId, { logger, requestId } = {}) {
   const hardState = round.hardState;
   if (!hardState) {
@@ -377,12 +576,34 @@ async function processHardGuess(round, selectedTaxonId, { logger, requestId } = 
   const selectedTaxon = snapshotTaxon(selectedDetail);
 
   const isCorrect = String(selectedTaxonId) === String(round.correctTaxonId);
+  if (!isCorrect) {
+    recordPlayerConfusion(round.correctTaxonId, selectedTaxonId);
+  }
+
   hardState.guessesUsed += 1;
   const guessesRemaining = Math.max(0, hardState.maxGuesses - hardState.guessesUsed);
 
   const roundConsumed = isCorrect || guessesRemaining <= 0;
   const status = roundConsumed ? (isCorrect ? 'win' : 'lose') : 'playing';
-  if (roundConsumed) round.finalized = true;
+  if (roundConsumed) {
+    round.finalized = true;
+    await hydrateCorrectAnswerIfMissing(round, { logger, requestId });
+  }
+
+  const nextSignature = !roundConsumed
+    ? encryptRoundToken({
+        roundId: round.roundId,
+        clientId: round.clientId,
+        gameMode: round.gameMode,
+        locale: round.locale,
+        correctTaxonId: round.correctTaxonId,
+        obsId: round.obsId,
+        expiresAt: round.expiresAt,
+        maxGuesses: hardState.maxGuesses,
+        guessesUsed: hardState.guessesUsed,
+        basePoints: hardState.basePoints,
+      })
+    : undefined;
 
   return {
     ...makeBaseRoundResult(round, status, {
@@ -392,6 +613,7 @@ async function processHardGuess(round, selectedTaxonId, { logger, requestId } = 
     }),
     selected_taxon: selectedTaxon,
     guess_outcome: isCorrect ? 'correct' : 'wrong',
+    ...(nextSignature ? { round_signature: nextSignature } : {}),
     hard_state: {
       guesses_used: hardState.guessesUsed,
       guesses_remaining: guessesRemaining,
@@ -401,11 +623,15 @@ async function processHardGuess(round, selectedTaxonId, { logger, requestId } = 
   };
 }
 
-function processEasyAnswer(round, selectedTaxonId) {
+async function processEasyAnswer(round, selectedTaxonId, { logger, requestId } = {}) {
   const selected = assertSelectedTaxon(selectedTaxonId);
   const isCorrect = selected === String(round.correctTaxonId);
+  if (!isCorrect) {
+    recordPlayerConfusion(round.correctTaxonId, selected);
+  }
 
   round.finalized = true;
+  await hydrateCorrectAnswerIfMissing(round, { logger, requestId });
   return {
     ...makeBaseRoundResult(round, isCorrect ? 'win' : 'lose', {
       attemptsUsed: isCorrect ? 0 : 1,
@@ -415,22 +641,82 @@ function processEasyAnswer(round, selectedTaxonId) {
   };
 }
 
+function resolveOrReconstructRound(roundId, roundSignature, clientId) {
+  const sigStr = String(roundSignature || '');
+  if (sigStr.startsWith(STATELESS_TOKEN_PREFIX)) {
+    const token = decryptRoundToken(sigStr);
+    if (
+      !token ||
+      token.roundId !== String(roundId) ||
+      token.clientHash !== hashClientId(clientId)
+    ) {
+      const err = new Error('Invalid round signature.');
+      err.status = 403;
+      err.code = 'INVALID_ROUND_SIGNATURE';
+      throw err;
+    }
+    if (Date.now() > token.expiresAt) {
+      roundCache.delete(String(roundId));
+      const err = new Error('Round expired.');
+      err.status = 410;
+      err.code = 'ROUND_EXPIRED';
+      throw err;
+    }
+
+    const cached = roundCache.get(String(roundId));
+    if (cached) {
+      if (cached.hardState && token.guessesUsed > cached.hardState.guessesUsed) {
+        cached.hardState.guessesUsed = token.guessesUsed;
+      }
+      return cached;
+    }
+
+    // Stateless reconstruction after Fly VM restart or cross-machine load balancing
+    const reconstructed = {
+      roundId: token.roundId,
+      clientId: String(clientId || 'anon'),
+      locale: token.locale,
+      gameMode: token.gameMode,
+      correctTaxonId: token.correctTaxonId,
+      correctAnswer: null,
+      inaturalistUrl: token.obsId ? `https://www.inaturalist.org/observations/${token.obsId}` : null,
+      obsId: token.obsId,
+      expiresAt: token.expiresAt,
+      nonce: '',
+      finalized: false,
+      attemptsUsed: token.guessesUsed,
+      maxAttempts: token.maxGuesses,
+      hardState:
+        token.gameMode === 'hard'
+          ? {
+              maxGuesses: token.maxGuesses,
+              guessesUsed: token.guessesUsed,
+              basePoints: token.basePoints,
+            }
+          : null,
+      lastResult: null,
+      createdAt: Date.now(),
+    };
+    roundCache.set(reconstructed.roundId, reconstructed);
+    return reconstructed;
+  }
+
+  // Legacy v1 HMAC hex fallback
+  const round = getRound(roundId);
+  if (!verifyRoundSignature(round, roundSignature, clientId)) {
+    const err = new Error('Invalid round signature.');
+    err.status = 403;
+    err.code = 'INVALID_ROUND_SIGNATURE';
+    throw err;
+  }
+  return round;
+}
+
 /**
  * Submit an answer to an active round.
  *
- * Verifies the HMAC signature, checks TTL/dedup, delegates to the
- * appropriate mode handler (easy | hard), and records the outcome.
- *
- * @param {object} opts
- * @param {string} opts.roundId          Round UUID.
- * @param {string} opts.roundSignature   HMAC-SHA256 hex signature.
- * @param {string} opts.clientId         Client UUID.
- * @param {string} [opts.roundAction]    Explicit action (answer | hard_guess).
- * @param {string} [opts.selectedTaxonId] Taxon chosen by the player.
- * @param {string} [opts.submissionId]   Client-generated dedup key.
- * @param {object} [opts.logger]         Pino logger.
- * @param {string} [opts.requestId]      Correlation ID.
- * @returns {Promise<object>} Public round result (status, is_correct, correct_answer if consumed, etc.).
+ * Verifies the stateless AES-256-GCM token (or legacy HMAC signature), checks TTL/dedup,
+ * delegates to the appropriate mode handler (easy | hard), and records telemetry.
  */
 export async function submitRoundAnswer({
   roundId,
@@ -442,14 +728,7 @@ export async function submitRoundAnswer({
   logger,
   requestId,
 }) {
-  const round = getRound(roundId);
-
-  if (!verifyRoundSignature(round, roundSignature, clientId)) {
-    const err = new Error('Invalid round signature.');
-    err.status = 403;
-    err.code = 'INVALID_ROUND_SIGNATURE';
-    throw err;
-  }
+  const round = resolveOrReconstructRound(roundId, roundSignature, clientId);
 
   const action = resolveRoundAction(round.gameMode, roundAction);
   const dedupeBase = `${action}:${String(selectedTaxonId || '')}`;
@@ -465,7 +744,7 @@ export async function submitRoundAnswer({
 
   let result;
   if (action === 'answer') {
-    result = processEasyAnswer(round, selectedTaxonId);
+    result = await processEasyAnswer(round, selectedTaxonId, { logger, requestId });
   } else if (action === 'hard_guess') {
     result = await processHardGuess(round, selectedTaxonId, { logger, requestId });
   } else {

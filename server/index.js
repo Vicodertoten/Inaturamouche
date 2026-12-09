@@ -7,6 +7,12 @@ import { warmDefaultObservationPool, warmPackPools } from './services/warmup.js'
 import { hydrateQuestionCacheFromDisk } from './services/observationPoolStore.js';
 import { hydratePackPreviewsFromDisk } from './routes/pack-preview.js';
 import { syncFromR2Manifest } from './services/corpusStore.js';
+import { initPgPool, closePgPool } from './db/pgPool.js';
+import {
+  startConfusionTelemetryScheduler,
+  stopConfusionTelemetryScheduler,
+  flushPlayerConfusions,
+} from './services/confusionTelemetry.js';
 
 const { app, logger } = createApp();
 
@@ -31,6 +37,13 @@ if (config.nodeEnv !== 'test') {
     syncFromR2Manifest({ logger }).catch((err) => {
       logger.warn({ error: err?.message }, 'Initial R2 manifest sync failed');
     }),
+    initPgPool({ logger })
+      .then((connected) => {
+        if (connected) startConfusionTelemetryScheduler({ logger });
+      })
+      .catch((err) => {
+        logger.warn({ error: err?.message }, 'Initial Postgres init failed');
+      }),
   ]);
 
   if (config.corpusR2Enabled || config.taxonomyDbEnabled) {
@@ -83,6 +96,17 @@ if (config.nodeEnv !== 'test') {
     logger.error('Erreur du serveur non gérée:', err);
     throw err;
   });
+
+  const handleShutdown = async (signal) => {
+    logger.info({ signal }, 'Shutting down gracefully...');
+    stopConfusionTelemetryScheduler();
+    await flushPlayerConfusions({ logger }).catch(() => {});
+    await closePgPool().catch(() => {});
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.once('SIGTERM', () => void handleShutdown('SIGTERM'));
+  process.once('SIGINT', () => void handleShutdown('SIGINT'));
 }
 
 // Export pour les tests

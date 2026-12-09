@@ -44,7 +44,7 @@ const explainSchema = z
 
 const submitAnswerSchema = z.object({
   round_id: z.string().trim().min(8).max(120),
-  round_signature: z.string().trim().min(32).max(256),
+  round_signature: z.string().trim().min(32).max(512),
   round_action: z.enum(['answer', 'hard_guess']).optional(),
   selected_taxon_id: z.union([z.string(), z.number()]),
   submission_id: z.string().trim().min(3).max(120).optional(),
@@ -368,6 +368,7 @@ router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, 
         correctTaxonId: item.validation.correct_taxon_id,
         correctAnswer: item.validation.correct_answer,
         inaturalistUrl: item.validation.inaturalist_url,
+        obsId: item.payload?.inaturalist_id ?? null,
         maxAttempts: item.validation.max_attempts,
         locale: item.validation.locale || locale,
         hardMode: item.validation.hard_mode,

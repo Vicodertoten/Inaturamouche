@@ -330,6 +330,10 @@ export const config = {
     min: 1,
     max: 500,
   }),
+
+  // Phase 3: Postgres (Supabase eu-west-3 transaction pooler)
+  databaseUrl: process.env.DATABASE_URL || '',
+  pgPoolMax: parseIntWithFallback(process.env.PG_POOL_MAX, 3, { min: 1, max: 20 }),
 };
 
 /**

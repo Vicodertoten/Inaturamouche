@@ -261,6 +261,7 @@ export function boundedLevenshtein(a, b, maxDistance = 2) {
 
 const MIN_ECO_SAMPLES = 3;
 const INAT_CONFUSION_SATURATION_COUNT = 50;
+const PLAYER_CONFUSION_SATURATION_COUNT = 30;
 const CROSS_ICONIC_NO_CONFUSION_PENALTY = 0.25;
 
 /**
@@ -359,6 +360,15 @@ export function computeInatConfusionScore(count) {
 }
 
 /**
+ * Logarithmic normalization of anonymized real player confusion counts into [0, 1].
+ */
+export function computePlayerConfusionScore(count) {
+  const n = Math.max(0, Number(count) || 0);
+  if (n <= 0) return 0;
+  return Math.min(1, Math.log1p(n) / Math.log1p(PLAYER_CONFUSION_SATURATION_COUNT));
+}
+
+/**
  * State-of-the-art multi-signal composite lure similarity score in [0, 1].
  * Protects true visual/mimetic lookalikes across families when real confusion > 0,
  * while penalizing cross-iconic noise when no real confusion exists.
@@ -410,5 +420,6 @@ export default {
   computeSeasonOverlap,
   computeEcoScore,
   computeInatConfusionScore,
+  computePlayerConfusionScore,
   computeCompositeSimilarityScore,
 };

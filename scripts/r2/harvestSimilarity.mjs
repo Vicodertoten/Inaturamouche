@@ -18,8 +18,10 @@ import {
   buildSmoothedMonthlyHistogram,
   computeEcoScore,
   computeInatConfusionScore,
+  computePlayerConfusionScore,
   computeCompositeSimilarityScore,
 } from '../../shared/corpusSchema.js';
+import pg from 'pg';
 import { lcaDepth } from '../../lib/quiz-utils.js';
 import { R2Client, createR2ConfigFromEnv } from './r2Client.mjs';
 
@@ -120,13 +122,55 @@ export function buildEcoProfilesFromCorpus(corpusDb) {
   return profiles;
 }
 
+async function loadPlayerConfusionsFromPostgres({ logger = console } = {}) {
+  const dbUrl = String(process.env.DATABASE_URL || '').trim();
+  const neighbors = new Map();
+  if (!dbUrl) return neighbors;
+
+  const client = new pg.Client({
+    connectionString: dbUrl,
+    connectionTimeoutMillis: 8000,
+    ssl: dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1') ? false : { rejectUnauthorized: false },
+  });
+  try {
+    await client.connect();
+    const { rows } = await client.query(
+      `SELECT correct_taxon_id, wrong_taxon_id, confusion_count
+       FROM public.player_confusions
+       WHERE confusion_count >= 3`
+    );
+    const recordSym = (a, b, cnt) => {
+      if (!neighbors.has(a)) neighbors.set(a, new Map());
+      const map = neighbors.get(a);
+      const prev = map.get(b) || 0;
+      if (cnt > prev) map.set(b, cnt);
+    };
+    for (const row of rows) {
+      const a = Number(row.correct_taxon_id);
+      const b = Number(row.wrong_taxon_id);
+      const cnt = Number(row.confusion_count) || 0;
+      if (a > 0 && b > 0 && a !== b && cnt >= 3) {
+        recordSym(a, b, cnt);
+        recordSym(b, a, cnt);
+      }
+    }
+    logger.info?.(`[similarity] Loaded ${rows.length} player confusion pairs (>=3) from Postgres`);
+  } catch (err) {
+    logger.warn?.(`[similarity] Skipping Postgres player_confusions (${err?.message || 'unavailable'})`);
+  } finally {
+    await client.end().catch(() => {});
+  }
+  return neighbors;
+}
+
 /**
  * Rebuild global `similarity_edges` across all corpus taxa using:
  *  - symmetric `inat_similar_raw` counts (log1p-normalized),
+ *  - anonymized `player_confusions` counts from Postgres (when available),
  *  - taxonomic LCA closeness (`ancestor_ids`),
  *  - `eco_score` (2°×2° geo + smoothed 12-month season).
  */
-export function rebuildSimilarityGraph({ corpusDb, simDb, logger = console }) {
+export function rebuildSimilarityGraph({ corpusDb, simDb, playerNeighbors = null, logger = console }) {
   const taxaRows = corpusDb
     .prepare('SELECT id, iconic_taxon_id, ancestor_ids FROM taxa')
     .all();
@@ -209,7 +253,7 @@ export function rebuildSimilarityGraph({ corpusDb, simDb, logger = console }) {
   const insertEdge = simDb.prepare(
     `INSERT INTO similarity_edges
       (target_taxon_id, candidate_taxon_id, score, closeness, eco_score, inat_score, player_score, source)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
   let edgesWritten = 0;
@@ -222,6 +266,16 @@ export function rebuildSimilarityGraph({ corpusDb, simDb, logger = console }) {
     const simMap = inatNeighbors.get(target.id);
     if (simMap) {
       for (const otherId of simMap.keys()) {
+        if (otherId !== target.id && taxaById.has(otherId)) {
+          candidateIds.add(otherId);
+        }
+      }
+    }
+
+    // 1b. All symmetric real player confusions present in our corpus
+    const playerMap = playerNeighbors?.get(target.id);
+    if (playerMap) {
+      for (const otherId of playerMap.keys()) {
         if (otherId !== target.id && taxaById.has(otherId)) {
           candidateIds.add(otherId);
         }
@@ -273,18 +327,24 @@ export function rebuildSimilarityGraph({ corpusDb, simDb, logger = console }) {
       const ecoScore = computeEcoScore(targetEco, ecoProfiles.get(candId) || null);
       const rawCount = simMap?.get(candId) || 0;
       const inatScore = computeInatConfusionScore(rawCount);
+      const rawPlayerCount = playerMap?.get(candId) || 0;
+      const playerScore = computePlayerConfusionScore(rawPlayerCount);
       const sameIconic = target.iconic == null || cand.iconic == null || target.iconic === cand.iconic;
 
       const score = computeCompositeSimilarityScore({
         taxScore,
         ecoScore,
         inatScore,
-        playerScore: 0,
+        playerScore,
         sameIconic,
       });
 
-      const baseSource = inatScore > 0 ? 'similar+lca+eco' : 'lca+eco';
-      const source = sameIconic ? baseSource : `${baseSource}+cross-iconic`;
+      const parts = [];
+      if (inatScore > 0) parts.push('similar');
+      if (playerScore > 0) parts.push('player');
+      parts.push('lca', 'eco');
+      if (!sameIconic) parts.push('cross-iconic');
+      const source = parts.join('+');
 
       scored.push({
         candId,
@@ -292,11 +352,12 @@ export function rebuildSimilarityGraph({ corpusDb, simDb, logger = console }) {
         closeness: Number(taxScore.toFixed(4)),
         ecoScore: Number(ecoScore.toFixed(4)),
         inatScore: Number(inatScore.toFixed(4)),
+        playerScore: Number(playerScore.toFixed(4)),
         source,
       });
     }
 
-    scored.sort((a, b) => b.score - a.score || b.inatScore - a.inatScore || a.candId - b.candId);
+    scored.sort((a, b) => b.score - a.score || b.inatScore - a.inatScore || b.playerScore - a.playerScore || a.candId - b.candId);
     for (const edge of scored.slice(0, MAX_EDGES_PER_TARGET)) {
       insertEdge.run(
         target.id,
@@ -305,6 +366,7 @@ export function rebuildSimilarityGraph({ corpusDb, simDb, logger = console }) {
         edge.closeness,
         edge.ecoScore,
         edge.inatScore,
+        edge.playerScore,
         edge.source
       );
       edgesWritten += 1;
@@ -437,9 +499,11 @@ async function main() {
       }
     }
 
+    const playerNeighbors = await loadPlayerConfusionsFromPostgres({ logger: console });
     const { edgesCount, taxaCount } = rebuildSimilarityGraph({
       corpusDb,
       simDb,
+      playerNeighbors,
       logger: console,
     });
 

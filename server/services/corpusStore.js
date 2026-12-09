@@ -140,6 +140,33 @@ export function getCorpusPreviewForPack(packId) {
 }
 
 /**
+ * Resolve a single taxon by ID directly from local corpus-v1.sqlite (<0.2ms, 0 iNat calls),
+ * hydrating localized ancestors from taxonomy-v1.sqlite when needed.
+ */
+export function getTaxonByIdLocal(taxonId, locale = 'fr') {
+  if (!dbInstance) return null;
+  const numericId = Number.parseInt(String(taxonId ?? ''), 10);
+  if (!Number.isFinite(numericId) || numericId <= 0) return null;
+
+  const row = dbInstance
+    .prepare(
+      `SELECT id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json
+       FROM taxa WHERE id = ?`
+    )
+    .get(numericId);
+  if (!row) return null;
+
+  let ancestorDetailsMap = null;
+  if ((!row.ancestors_json || row.ancestors_json === '[]') && isTaxonomyIndexReady()) {
+    const ancestorIds = decodeIdCsv(row.ancestor_ids).filter((aid) => aid !== row.id);
+    if (ancestorIds.length > 0) {
+      ancestorDetailsMap = getTaxaDetailsLocal(ancestorIds, locale);
+    }
+  }
+  return hydrateTaxonRow(row, locale, ancestorDetailsMap);
+}
+
+/**
  * Fetch manifest.json from R2 (ETag-cached) and atomically sync corpus-v1.sqlite.gz,
  * previews.json, and taxonomy-v1.sqlite.gz to /data.
  */
@@ -718,6 +745,7 @@ export default {
   isCorpusStoreReady,
   getCorpusStoreStatus,
   getCorpusPreviewForPack,
+  getTaxonByIdLocal,
   syncFromR2Manifest,
   samplePackPoolFromCorpus,
   sampleSeededPoolFromCorpus,
