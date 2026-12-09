@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../context/UserContext';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { notify } from '../services/notifications.js';
 import { resetProfile } from '../services/PlayerProfile';
@@ -8,6 +9,7 @@ import ProfileConfigurator from '../components/ProfileConfigurator';
 import ProfileHero from '../components/ProfileHero';
 import ProfileStatsModal from '../components/ProfileStatsModal';
 import AchievementGrid from '../components/AchievementGrid';
+import AccountSyncCard from '../components/AccountSyncCard';
 import Modal from '../components/Modal';
 import { buildCollectionSnapshot, encodeCollectionSnapshot, buildCollectionUrl } from '../utils/collectionShare';
 import { copyToClipboard } from '../utils/shareCard';
@@ -16,6 +18,7 @@ import '../components/ProfileModal.css';
 const ProfilePage = () => {
   const navigate = useNavigate();
   const { profile, refreshProfile, updateProfile } = useUser();
+  const { isAuthenticated } = useAuth();
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('summary');
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
@@ -165,11 +168,15 @@ const ProfilePage = () => {
                 </button>
               </div>
 
-              <div className="profile-section profile-reset-section">
-                <button className="action-button reset-profile-button" onClick={() => setIsResetModalOpen(true)}>
-                  {t('profile.reset_button')}
-                </button>
-              </div>
+              <AccountSyncCard />
+
+              {!isAuthenticated && (
+                <div className="profile-section profile-reset-section">
+                  <button className="action-button reset-profile-button" onClick={() => setIsResetModalOpen(true)}>
+                    {t('profile.reset_button')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

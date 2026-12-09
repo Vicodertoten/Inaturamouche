@@ -86,6 +86,15 @@ em {
   white-space: nowrap;
 }
 
+.nav-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8bc34a;
+  box-shadow: 0 0 0 2px rgba(20, 25, 20, 0.75);
+  flex-shrink: 0;
+}
+
 /* SVG size in pill-with-label nav items (non-icon-only) */
 .main-nav .nav-pill:not(.nav-icon) svg {
   width: 18px;

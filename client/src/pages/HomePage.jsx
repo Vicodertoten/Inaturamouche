@@ -14,7 +14,12 @@ import { debugError, debugLog, debugWarn } from '../utils/logger';
 import { getTodayDailySeed, isDailyCompleted, isDailySeedStale } from '../utils/dailyChallenge';
 import { buildPackSnapshot, encodePackSnapshot, buildPackShareUrl } from '../utils/packShare';
 import { isPeriodFilterIncomplete } from '../utils/periodFilter';
-import { savePack as savePackToStorage, getSavedPacks, deleteSavedPack } from '../utils/savedPacks';
+import {
+  savePack as savePackToStorage,
+  getSavedPacks,
+  deleteSavedPack,
+  onSavedPacksUpdated,
+} from '../utils/savedPacks';
 import { copyToClipboard } from '../utils/shareCard';
 import { isOnboardingDone } from '../features/onboarding';
 import HeroZone from './home/HeroZone';
@@ -313,6 +318,12 @@ const HomePage = () => {
     void savedPacksVersion;
     return getSavedPacks();
   }, [savedPacksVersion]);
+
+  useEffect(() => {
+    return onSavedPacksUpdated(() => {
+      setSavedPacksVersion((v) => v + 1);
+    });
+  }, []);
   const advancedPanelRef = useRef(null);
   const advancedButtonRef = useRef(null);
   const customPanelRef = useRef(null);

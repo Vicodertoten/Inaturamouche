@@ -69,3 +69,11 @@ export const reportsLimiter = buildLimiter({
   code: 'REPORT_RATE_LIMIT_EXCEEDED',
   message: 'Too many reports submitted. Please try again later.',
 });
+
+// Limiter strict pour la suppression de compte RGPD
+export const accountDeleteLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 5,
+  code: 'ACCOUNT_RATE_LIMIT_EXCEEDED',
+  message: 'Too many account requests. Please try again later.',
+});

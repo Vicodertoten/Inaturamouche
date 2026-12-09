@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import '../styles/BottomNavigationBar.css';
 import { HomeIcon, CollectionIcon, ProfileIcon, LanguageIcon } from './NavigationIcons';
 
@@ -11,6 +12,7 @@ const BottomNavigationBar = ({
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useLanguage();
+  const { isAuthenticated } = useAuth();
 
   const navItems = [
     { path: '/', icon: HomeIcon, label: t('nav.home', {}, 'Accueil'), type: 'route', tutorialClass: 'tutorial-nav-home' },
@@ -45,7 +47,12 @@ const BottomNavigationBar = ({
               title={label}
               aria-current={isActive ? 'page' : undefined}
             >
-              <Icon />
+              <span className="bottom-nav-icon-wrap">
+                <Icon />
+                {path === '/profile' && isAuthenticated && (
+                  <span className="bottom-nav-sync-dot" aria-hidden="true" />
+                )}
+              </span>
               <span className="bottom-nav-label">{label}</span>
             </button>
           );

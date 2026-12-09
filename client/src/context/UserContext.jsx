@@ -7,6 +7,7 @@ import { useLanguage } from './LanguageContext';
 import CollectionService, { MASTERY_LEVELS } from '../services/CollectionService';
 import { getTaxaByIds } from '../services/api';
 import { stats as statsTable, taxa as taxaTable } from '../services/db';
+import { markProfileDirty, markSpeciesDirty } from '../services/syncService';
 import { debugError, debugLog, debugWarn } from '../utils/logger';
 
 const UserContext = createContext(null);
@@ -201,12 +202,19 @@ export function UserProvider({ children }) {
     setProfile(sanitizeProfile(loadedProfile));
   }, []);
 
+  const reloadFromLocalStore = useCallback(async () => {
+    const loadedProfile = await loadProfileFromStore();
+    setProfile(sanitizeProfile(loadedProfile));
+    setCollectionVersion((prev) => prev + 1);
+  }, []);
+
   const updateProfile = useCallback((updater) => {
     setProfile((prev) => {
       const base = prev ?? sanitizeProfile();
       const next = typeof updater === 'function' ? updater(base) : updater;
       const sanitized = sanitizeProfile(next);
       void saveProfile(sanitized);
+      markProfileDirty();
       return sanitized;
     });
   }, []);
@@ -223,6 +231,7 @@ export function UserProvider({ children }) {
         thumbnail,
         occurredAt: new Date(),
       });
+      markSpeciesDirty(taxonData.id);
       setCollectionVersion((prev) => prev + 1);
       return result;
     } catch (error) {
@@ -308,6 +317,7 @@ export function UserProvider({ children }) {
       profile,
       updateProfile,
       refreshProfile,
+      reloadFromLocalStore,
       achievementQueue,
       queueAchievements,
       popAchievement,
@@ -323,6 +333,7 @@ export function UserProvider({ children }) {
       profile,
       updateProfile,
       refreshProfile,
+      reloadFromLocalStore,
       achievementQueue,
       queueAchievements,
       popAchievement,

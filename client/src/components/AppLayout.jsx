@@ -9,6 +9,7 @@ import titleImage from '../assets/inaturaquizz-title.webp';
 import logoImage from '../assets/inaturaquizz-logo.webp';
 import { useGameData } from '../context/GameContext';
 import { useUser } from '../context/UserContext';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePageMeta } from '../hooks/usePageMeta';
 
@@ -17,12 +18,14 @@ const MOBILE_BREAKPOINT_QUERY = '(max-width: 768px)';
 const ReportModal = lazy(() => import('./ReportModal'));
 const HelpCenterModal = lazy(() => import('./HelpCenterModal'));
 const AchievementModal = lazy(() => import('./AchievementModal'));
+const AuthModal = lazy(() => import('./AuthModal'));
 
 const AppLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isGameActive, isGameOver, resetToLobby } = useGameData();
   const { achievementQueue, popAchievement } = useUser();
+  const { isAuthenticated, isAuthModalOpen, closeAuthModal } = useAuth();
   const { t, language } = useLanguage();
   const [isReportVisible, setIsReportVisible] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
@@ -201,6 +204,11 @@ const AppLayout = () => {
           <AchievementModal achievementId={achievementQueue[0]} onClose={popAchievement} />
         </Suspense>
       )}
+      {isAuthModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal onClose={closeAuthModal} />
+        </Suspense>
+      )}
       <ToastContainer />
       {/* Desktop Navigation (Top Right) - Hidden on Mobile */}
       <nav className="main-nav desktop-nav tutorial-main-nav" aria-label={t('nav.main_label', {}, 'Navigation principale')}>
@@ -218,12 +226,17 @@ const AppLayout = () => {
           <button
             className="profile-button nav-pill nav-elevated tutorial-nav-profile"
             onClick={showProfile}
-            aria-label={t('nav.profile_label')}
+            aria-label={
+              isAuthenticated
+                ? `${t('nav.profile_label')} (${t('account.status_synced', {}, 'Synchronisé')})`
+                : t('nav.profile_label')
+            }
             title={t('nav.profile_label')}
             type="button"
           >
             <SharedProfileIcon />
             <span className="nav-pill-label">{t('nav.profile', {}, 'Profil')}</span>
+            {isAuthenticated && <span className="nav-sync-dot" aria-hidden="true" />}
           </button>
           <PreferencesMenu />
         </div>

@@ -28,7 +28,7 @@ export const corsOptions = {
   // and custom tracing/session headers for metrics/report routes.
   credentials: true,
   maxAge: 86400,
-  methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: [
     'Origin',
     'X-Requested-With',

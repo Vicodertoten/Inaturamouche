@@ -7,6 +7,7 @@ import { useGameData } from '../context/GameContext';
 import { ACHIEVEMENTS } from '../core/achievements';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePacks } from '../context/PacksContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { notify } from '../services/notifications';
 
 import { toSafeHttpUrl } from '../utils/mediaUtils';
@@ -118,6 +119,8 @@ const XCircleIcon = ({ className }) => (
   </IconBase>
 );
 
+const SYNC_PROMPT_DISMISSED_KEY = 'inaturaquizz_sync_prompt_dismissed_v1';
+
 const EndScreen = ({
   score,
   sessionCorrectSpecies = [],
@@ -137,7 +140,30 @@ const EndScreen = ({
   const { t, getTaxonDisplayNames } = useLanguage();
   const { initialSessionXP } = useGameData();
   const { packs } = usePacks();
+  const { isConfigured: isAuthConfigured, isAuthenticated, openAuthModal } = useAuth();
+  const [syncPromptDismissed, setSyncPromptDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem(SYNC_PROMPT_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const rewardTimersRef = useRef([]);
+
+  const handleDismissSyncPrompt = () => {
+    setSyncPromptDismissed(true);
+    try {
+      window.localStorage.setItem(SYNC_PROMPT_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore blocked storage
+    }
+  };
+
+  const showSyncPrompt =
+    isAuthConfigured &&
+    !isAuthenticated &&
+    !syncPromptDismissed &&
+    (profile?.stats?.gamesPlayed || 0) >= 1;
   
   // XP breakdown from per-round economy data (computed first as it's the canonical source)
   const xpBreakdown = React.useMemo(() => {
@@ -600,6 +626,33 @@ const EndScreen = ({
             mediaType={mediaType}
           />
         </div>
+
+        {showSyncPrompt && (
+          <div className="end-sync-banner" role="region" aria-label={t('account.section_title', {}, 'Synchronisation cloud')}>
+            <div className="end-sync-banner-copy">
+              <strong>{t('account.end_banner_title', {}, 'Sauvegardez votre progression')}</strong>
+              <p>
+                {t(
+                  'account.end_banner_desc',
+                  {},
+                  'Créez un compte gratuit et privé pour retrouver votre collection sur mobile et ordinateur.'
+                )}
+              </p>
+            </div>
+            <div className="end-sync-banner-actions">
+              <button type="button" className="btn btn--primary btn--sm" onClick={openAuthModal}>
+                {t('account.end_banner_cta', {}, 'Sauvegarder')}
+              </button>
+              <button
+                type="button"
+                className="end-sync-dismiss-btn"
+                onClick={handleDismissSyncPrompt}
+              >
+                {t('account.end_banner_dismiss', {}, 'Ne plus afficher')}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="end-actions end-nav-actions">
           {!isDailyChallenge && (

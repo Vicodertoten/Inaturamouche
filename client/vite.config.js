@@ -97,6 +97,14 @@ export default defineConfig({
               cacheName: "api-no-cache",
             },
           },
+          // 3b) Supabase Auth & PostgREST : NetworkOnly (jamais en cache SW)
+          {
+            urlPattern: /^https:\/\/[a-z0-9-]+\.supabase\.co\//,
+            handler: "NetworkOnly",
+            options: {
+              cacheName: "supabase-no-cache",
+            },
+          },
           // 4) Médias CC miroités sur Cloudflare R2 : CacheFirst CORS (non-opaque 200)
           {
             urlPattern: /^https:\/\/media\.inaturaquizz\.com\/media\/photos\//,
@@ -162,6 +170,9 @@ export default defineConfig({
           if (!id.includes("node_modules")) return;
           const normalizedId = id.split(path.sep).join("/");
           if (normalizedId.includes("/node_modules/react-router")) return "router";
+          if (normalizedId.includes("/node_modules/@supabase/")) {
+            return "zz_supabase";
+          }
           if (
             normalizedId.includes("/node_modules/leaflet/") ||
             normalizedId.includes("/node_modules/react-leaflet/") ||

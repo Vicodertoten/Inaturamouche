@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { LanguageProvider } from './context/LanguageContext.jsx'
 import { PacksProvider } from './context/PacksContext.jsx'
 import { UserProvider } from './context/UserContext'
+import { AuthProvider } from './context/AuthContext'
 import { GameProvider } from './context/GameContext'
 import { registerSW } from 'virtual:pwa-register'
 import { initClientObservability } from './services/metrics.js'
@@ -16,9 +17,11 @@ createRoot(document.getElementById('root')).render(
     <LanguageProvider>
       <PacksProvider>
         <UserProvider>
-          <GameProvider>
-            <App />
-          </GameProvider>
+          <AuthProvider>
+            <GameProvider>
+              <App />
+            </GameProvider>
+          </AuthProvider>
         </UserProvider>
       </PacksProvider>
     </LanguageProvider>

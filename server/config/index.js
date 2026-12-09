@@ -331,9 +331,11 @@ export const config = {
     max: 500,
   }),
 
-  // Phase 3: Postgres (Supabase eu-west-3 transaction pooler)
+  // Phase 3: Postgres (Supabase eu-west-3 transaction pooler) & Auth verification
   databaseUrl: process.env.DATABASE_URL || '',
   pgPoolMax: parseIntWithFallback(process.env.PG_POOL_MAX, 3, { min: 1, max: 20 }),
+  supabaseUrl: String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
+  supabasePublishableKey: String(process.env.SUPABASE_PUBLISHABLE_KEY || '').trim(),
 };
 
 /**

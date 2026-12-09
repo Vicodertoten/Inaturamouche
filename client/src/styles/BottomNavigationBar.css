@@ -65,6 +65,24 @@
   border-radius: 8px;
 }
 
+.bottom-nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottom-nav-sync-dot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8bc34a;
+  border: 1.5px solid rgba(20, 25, 20, 0.95);
+}
+
 .bottom-nav-item svg {
   width: 24px;
   height: 24px;
