@@ -4,6 +4,7 @@
 import { Router } from 'express';
 import { buildCacheKey } from '../../lib/quiz-utils.js';
 import { fetchInatJSON, getFullTaxaDetails } from '../services/iNaturalistClient.js';
+import { getTaxonByIdLocal } from '../services/corpusStore.js';
 import { isTaxonomyIndexReady, searchTaxaLocal } from '../services/taxonomyIndex.js';
 import { inatBudget } from '../services/inatBudget.js';
 import { autocompleteCache } from '../cache/autocompleteCache.js';
@@ -114,6 +115,13 @@ router.get('/api/taxon/:id', proxyLimiter, async (req, res) => {
       });
     }
     const { id, locale } = parsed.data;
+    // Fast path: serve from local R2 SQLite corpus (<0.5ms, 0 iNat calls, WebP R2 photo)
+    const localTaxon = getTaxonByIdLocal(id, locale);
+    if (localTaxon?.default_photo) {
+      res.set('X-Taxonomy-Source', 'local-sqlite');
+      return res.json(localTaxon);
+    }
+
     taxonDetailsCache.prune();
     const cacheKey = `${id}:${locale}`;
     const cachedEntry = taxonDetailsCache.getEntry(cacheKey);

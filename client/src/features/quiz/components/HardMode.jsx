@@ -12,11 +12,15 @@ import { useGameData } from '../../../context/GameContext';
 import { useGameMetaStore } from '../../../state/gameMetaStore';
 import { useLanguage } from '../../../context/LanguageContext.jsx';
 import { vibrateSuccess, vibrateError } from '../../../utils/haptics';
-import { submitQuizAnswer } from '../../../services/api';
+import { prefetchExplanation, submitQuizAnswer } from '../../../services/api';
 import { notify } from '../../../services/notifications';
 import { trackMetric } from '../../../services/metrics';
 
 const INITIAL_GUESSES = 3;
+const runtimeEnv = typeof import.meta !== 'undefined' ? import.meta.env || {} : {};
+const AI_EXPLAIN_ENABLED = runtimeEnv.PROD
+  ? runtimeEnv.VITE_AI_EXPLAIN_ENABLED === 'true'
+  : runtimeEnv.MODE === 'test' || runtimeEnv.VITE_AI_EXPLAIN_ENABLED === 'true';
 
 function HardMode() {
   const {
@@ -34,8 +38,9 @@ function HardMode() {
   const inGameShields = useGameMetaStore((s) => s.inGameShields);
   const hasPermanentShield = useGameMetaStore((s) => s.hasPermanentShield);
   const levelUpNotification = useGameMetaStore((s) => s.levelUpNotification);
+  const setLevelUpNotification = useGameMetaStore((s) => s.setLevelUpNotification);
 
-  const { t, getTaxonDisplayNames } = useLanguage();
+  const { t, language, getTaxonDisplayNames } = useLanguage();
   const maxGuesses = Math.max(1, Number(question?.hard_mode?.max_guesses) || INITIAL_GUESSES);
   const basePoints = Math.max(0, Number(question?.hard_mode?.base_points) || 30);
 
@@ -100,7 +105,16 @@ function HardMode() {
       const { primary, secondary } = getTaxonDisplayNames(taxon);
       return {
         id: Number(taxon.id) || taxon.id,
-        image_url: taxon.default_photo?.url || taxon.default_photo?.square_url,
+        name: taxon.name || '',
+        preferred_common_name: taxon.preferred_common_name || '',
+        common_name: taxon.common_name || '',
+        url: taxon.url || null,
+        default_photo: taxon.default_photo || null,
+        image_url:
+          taxon.default_photo?.medium_url ||
+          taxon.default_photo?.url ||
+          taxon.default_photo?.square_url ||
+          null,
         wikipedia_url: taxon.wikipedia_url || null,
         inaturalist_url: taxon.url || null,
         primaryName: primary,
@@ -172,6 +186,20 @@ function HardMode() {
         }
 
         if (result?.round_consumed || result?.status === 'win' || result?.status === 'lose') {
+          if (!isCorrect && AI_EXPLAIN_ENABLED && result?.correct_taxon_id && selection?.id) {
+            const hasSounds = Array.isArray(question?.sounds) && question.sounds.length > 0;
+            const hasImages = Array.isArray(question?.image_urls) && question.image_urls.length > 0;
+            const explainMediaType = mediaType === 'sounds' || (hasSounds && !hasImages) ? 'sound' : 'photo';
+            void prefetchExplanation({
+              correctId: result.correct_taxon_id,
+              wrongId: selection.id,
+              locale: language,
+              mode: 'brief',
+              mediaType: explainMediaType,
+              packId: activePackId || null,
+              gameMode: 'hard',
+            });
+          }
           setScoreInfo({
             points: isCorrect ? basePoints : 0,
             bonus: 0,
@@ -208,6 +236,8 @@ function HardMode() {
       isReviewMode,
       maxGuesses,
       questionCount,
+      language,
+      mediaType,
     ]
   );
 
@@ -265,7 +295,7 @@ function HardMode() {
         <LevelUpNotification
           oldLevel={levelUpNotification.oldLevel}
           newLevel={levelUpNotification.newLevel}
-          onClose={() => {}}
+          onClose={() => setLevelUpNotification(null)}
         />
       )}
 

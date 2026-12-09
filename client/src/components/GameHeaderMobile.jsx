@@ -25,7 +25,7 @@ const GameHeaderMobile = ({ mode, questionCount, maxQuestions, guesses, currentS
   
   // Generate heart icons for lives (hard mode)
   const renderHearts = () => {
-    if (!showLives || !guesses) return null;
+    if (!showLives || guesses == null) return null;
     
     const maxHearts = 3; // Standard max lives
     const hearts = [];

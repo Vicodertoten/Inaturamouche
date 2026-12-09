@@ -139,9 +139,25 @@ export function getCorpusPreviewForPack(packId) {
   return Array.isArray(photos) && photos.length > 0 ? photos : null;
 }
 
+function buildDefaultPhotoFromObsPhoto(photo) {
+  if (!photo || typeof photo !== 'object') return null;
+  const medium = photo.medium_url || photo.url || photo.small_url || photo.square_url || null;
+  if (!medium) return null;
+  const small = photo.small_url || medium;
+  const square = photo.square_url || small;
+  return {
+    url: photo.url || medium,
+    medium_url: medium,
+    small_url: small,
+    square_url: square,
+    attribution: photo.attribution || null,
+    license_code: photo.license_code || null,
+  };
+}
+
 /**
  * Resolve a single taxon by ID directly from local corpus-v1.sqlite (<0.2ms, 0 iNat calls),
- * hydrating localized ancestors from taxonomy-v1.sqlite when needed.
+ * hydrating localized ancestors from taxonomy-v1.sqlite and deriving `default_photo` from R2 observations when absent.
  */
 export function getTaxonByIdLocal(taxonId, locale = 'fr') {
   if (!dbInstance) return null;
@@ -163,7 +179,25 @@ export function getTaxonByIdLocal(taxonId, locale = 'fr') {
       ancestorDetailsMap = getTaxaDetailsLocal(ancestorIds, locale);
     }
   }
-  return hydrateTaxonRow(row, locale, ancestorDetailsMap);
+  const hydrated = hydrateTaxonRow(row, locale, ancestorDetailsMap);
+
+  if (!hydrated.default_photo) {
+    try {
+      const obsRow = dbInstance
+        .prepare('SELECT photos_json FROM observations WHERE taxon_id = ? LIMIT 1')
+        .get(numericId);
+      if (obsRow?.photos_json) {
+        const photos = JSON.parse(obsRow.photos_json);
+        if (Array.isArray(photos) && photos[0]) {
+          hydrated.default_photo = buildDefaultPhotoFromObsPhoto(photos[0]);
+        }
+      }
+    } catch {
+      // ignore fallback photo parse errors
+    }
+  }
+
+  return hydrated;
 }
 
 /**
@@ -427,6 +461,9 @@ function buildHydratedPoolFromRows(db, obsRows, { locale = 'fr', source = 'r2-co
     if (!taxonObj) continue;
     const obs = hydrateObservationRow(row, taxonObj);
     if (!obs) continue;
+    if (!taxonObj.default_photo && obs.photos[0]) {
+      taxonObj.default_photo = buildDefaultPhotoFromObsPhoto(obs.photos[0]);
+    }
     if (!byTaxon.has(tidStr)) byTaxon.set(tidStr, []);
     byTaxon.get(tidStr).push(obs);
     observationCount += 1;

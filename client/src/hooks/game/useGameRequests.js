@@ -21,11 +21,9 @@ export function useGameRequests({
   question,
   questionCount,
   loading,
+  error,
   setLoading,
   setError,
-  setIsGameActive,
-  setIsGameOver,
-  setQuestionCount,
   setQuestion,
   setNextQuestion,
 }) {
@@ -180,9 +178,6 @@ export function useGameRequests({
           const message =
             err.status === 404 || err.status === 500 ? t('errors.quiz_no_results') : err.message || t('errors.generic');
           setError(message);
-          setIsGameActive(false);
-          setIsGameOver(false);
-          setQuestionCount(0);
         }
       } finally {
         if (!prefetchOnly) {
@@ -203,9 +198,6 @@ export function useGameRequests({
       questionCount,
       setLoading,
       setError,
-      setIsGameActive,
-      setIsGameOver,
-      setQuestionCount,
       setQuestion,
       setNextQuestion,
       t,
@@ -213,10 +205,10 @@ export function useGameRequests({
   );
 
   useEffect(() => {
-    if (isGameActive && !question && questionCount > 0 && !loading) {
+    if (isGameActive && !question && questionCount > 0 && !loading && !error) {
       fetchQuestion();
     }
-  }, [fetchQuestion, isGameActive, loading, question, questionCount]);
+  }, [error, fetchQuestion, isGameActive, loading, question, questionCount]);
 
   useEffect(() => {
     if (question?.round_id || question?.bonne_reponse?.id) {

@@ -69,11 +69,25 @@ function checkAndConsumeIpMissQuota(ip) {
 /**
  * Resolve taxon details locally from SQLite (0 iNat calls), falling back to iNat only for unknown custom taxa.
  */
-export async function resolveTaxaForCoach(correctId, wrongId, locale = 'fr', { logger, requestId } = {}) {
+export async function resolveTaxaForCoach(
+  correctId,
+  wrongId,
+  locale = 'fr',
+  {
+    logger,
+    requestId,
+    getTaxonByIdLocalFn = getTaxonByIdLocal,
+    getTaxaDetailsLocalFn = getTaxaDetailsLocal,
+    getFullTaxaDetailsFn = getFullTaxaDetails,
+  } = {}
+) {
   const resolveLocal = (id) => {
-    const fromCorpus = getTaxonByIdLocal(id, locale);
+    const fromCorpus = getTaxonByIdLocalFn(id, locale);
     if (fromCorpus) return fromCorpus;
-    const fromTax = getTaxaDetailsLocal([id], locale);
+    const fromTax = getTaxaDetailsLocalFn([id], locale);
+    if (fromTax instanceof Map) {
+      return fromTax.get(String(id)) || null;
+    }
     return fromTax?.[0] || null;
   };
 
@@ -86,10 +100,10 @@ export async function resolveTaxaForCoach(correctId, wrongId, locale = 'fr', { l
 
   if (missingIds.length > 0) {
     try {
-      let fetched = await getFullTaxaDetails(missingIds, locale, { logger, requestId }, taxonDetailsCache);
+      let fetched = await getFullTaxaDetailsFn(missingIds, locale, { logger, requestId }, taxonDetailsCache);
       if (fetched.length < missingIds.length && locale !== 'en') {
         const stillMissing = missingIds.filter((id) => !fetched.some((t) => t.id === id));
-        const enFetched = await getFullTaxaDetails(stillMissing, 'en', { logger, requestId }, taxonDetailsCache);
+        const enFetched = await getFullTaxaDetailsFn(stillMissing, 'en', { logger, requestId }, taxonDetailsCache);
         fetched = [...fetched, ...enFetched];
       }
       if (!correctTaxon) correctTaxon = fetched.find((t) => t.id === correctId) || null;

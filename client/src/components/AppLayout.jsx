@@ -57,7 +57,8 @@ const AppLayout = () => {
     if (location.pathname !== '/profile') navigate('/profile');
   }, [location.pathname, navigate]);
 
-  const isCompactFooter = location.pathname === '/play';
+  const isPlayRoute = location.pathname === '/play';
+  const isCompactFooter = isPlayRoute;
 
   const togglePreferences = useCallback(() => {
     setIsPreferencesOpen((prev) => !prev);
@@ -185,7 +186,7 @@ const AppLayout = () => {
   }, []);
 
   return (
-    <div className="App">
+    <div className={`App${isPlayRoute ? ' App--playing' : ''}`}>
       <a href="#main-content" className="skip-to-main">
         {t('nav.skip_to_main', {}, 'Skip to main content')}
       </a>
@@ -245,11 +246,13 @@ const AppLayout = () => {
       {/* Preferences Menu - Shared between desktop and mobile */}
       <PreferencesMenu isOpen={isPreferencesOpen} onToggle={togglePreferences} isMobileControlled />
 
-      {/* Mobile Bottom Navigation - Hidden on Desktop */}
-      <BottomNavigationBar
-        onSettingsClick={togglePreferences}
-        isSettingsOpen={isPreferencesOpen}
-      />
+      {/* Mobile Bottom Navigation - Hidden on Desktop and during active gameplay */}
+      {!isPlayRoute && (
+        <BottomNavigationBar
+          onSettingsClick={togglePreferences}
+          isSettingsOpen={isPreferencesOpen}
+        />
+      )}
 
       <header className="app-header">
         {!isMobileViewport ? (

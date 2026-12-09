@@ -124,14 +124,25 @@ export function extractImageUrlsFromQuestion(question) {
   }
 
   // Bonne reponse ensuite.
+  pushUnique(question.bonne_reponse?.default_photo?.medium_url);
   pushUnique(question.bonne_reponse?.default_photo?.url);
   pushUnique(question.bonne_reponse?.default_photo?.square_url);
   pushUnique(question.bonne_reponse?.photos?.[0]?.url);
   pushUnique(question.bonne_reponse?.photos?.[0]?.square_url);
 
-  // Puis les choix proposes.
+  // Choix enrichis (R2 / iNat) pour affichage instantane en fin de manche.
+  if (Array.isArray(question.choice_taxa_details)) {
+    question.choice_taxa_details.forEach((detail) => {
+      const photo = detail?.default_photo;
+      if (!photo) return;
+      pushUnique(photo.medium_url || photo.small_url || photo.url || photo.square_url);
+    });
+  }
+
+  // Puis les choix proposes (format legacy / custom).
   if (Array.isArray(question.choices)) {
     question.choices.forEach((choice) => {
+      pushUnique(choice.default_photo?.medium_url);
       pushUnique(choice.default_photo?.url);
       pushUnique(choice.default_photo?.square_url);
       pushUnique(choice.photos?.[0]?.url);

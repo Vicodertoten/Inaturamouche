@@ -73,6 +73,7 @@ export function GameProvider({ children }) {
     question: gameSession.question,
     questionCount: gameSession.questionCount,
     loading: gameSession.loading,
+    error: gameSession.error,
     setLoading: gameSession.setLoading,
     setError: gameSession.setError,
     setIsGameActive: gameSession.setIsGameActive,

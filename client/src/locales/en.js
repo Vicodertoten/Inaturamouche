@@ -551,7 +551,9 @@ const en = {
   summary: {
     win_title: 'Species found!',
     lose_title: 'Too bad!',
-    explanation_title: 'AI field hint',
+    explanation_title: 'Field coach',
+    media_sound_badge: 'Audio',
+    sources_count_button: 'Sources ({count})',
     explanation_sources: 'Sources used',
     explanation_detail_title: 'Analyse this photo',
     explanation_detail_button: 'Analyse this photo',

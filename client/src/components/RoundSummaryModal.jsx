@@ -43,6 +43,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
   const trackedBadgeRef = useRef(null);
   const pairKeyRef = useRef(null);
   const briefRequestRef = useRef(0);
+  const fetchedUserTaxonKeyRef = useRef(null);
   const isWin = status === 'win';
 
   const getTaxonDetailsForDisplay = useCallback(
@@ -219,6 +220,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
 
   useEffect(() => {
     setUserDetailOverride(null);
+    fetchedUserTaxonKeyRef.current = null;
   }, [baseUserId]);
 
   useEffect(() => {
@@ -232,7 +234,11 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
     const needsWiki = !userDisplayTaxon.wikipedia_url;
     if (!needsPhoto && !needsWiki) return () => {};
 
-    getTaxonDetails(baseUserId, lang)
+    const fetchKey = `${baseUserId}:${lang}`;
+    if (fetchedUserTaxonKeyRef.current === fetchKey) return () => {};
+    fetchedUserTaxonKeyRef.current = fetchKey;
+
+    getTaxonDetails(baseUserId, lang, { silent: true })
       .then((detail) => {
         if (isActive && detail) {
           setUserDetailOverride(detail);
@@ -445,9 +451,20 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
 
   useEffect(() => {
     const handleEnter = (event) => {
-      if (event.key === 'Enter') {
-        onNext();
+      if (event.key !== 'Enter' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
       }
+      const target = event.target;
+      if (
+        target &&
+        target !== buttonRef.current &&
+        typeof target.closest === 'function' &&
+        target.closest('button, a, input, textarea, select, [role="button"]')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      onNext();
     };
     window.addEventListener('keydown', handleEnter);
     return () => window.removeEventListener('keydown', handleEnter);
@@ -458,7 +475,12 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
   }
 
   const title = isWin ? t('summary.win_title') : t('summary.lose_title');
-  const correctImageUrl = getObservationImageUrl(question?.bonne_reponse) || correctDisplayTaxon.image_url;
+  const correctImageUrl =
+    getObservationImageUrl(question?.bonne_reponse) ||
+    correctDisplayTaxon.image_url ||
+    question?.image_urls?.[0] ||
+    question?.image_url ||
+    null;
   const sheetSnapPoints = isWin ? [0.56, 0.68, 0.82] : [0.45, 0.85, 1];
 
   return (
@@ -531,7 +553,12 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
         </div>
 
         <footer className="summary-footer">
-          <button ref={buttonRef} onClick={onNext} className="btn btn--primary next-button">
+          <button
+            ref={buttonRef}
+            data-autofocus="true"
+            onClick={onNext}
+            className="btn btn--primary next-button"
+          >
             {t('common.next_question')}
           </button>
         </footer>

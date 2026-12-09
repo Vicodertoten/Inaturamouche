@@ -102,11 +102,16 @@
     bottom: auto;
     left: auto;
     right: auto;
+    height: auto !important;
     max-width: 640px;
     width: 100%;
     margin: 0;
     border-radius: var(--radius-large, 16px);
     max-height: 90vh;
+  }
+
+  .bottom-sheet__handle-zone {
+    display: none;
   }
 }
 

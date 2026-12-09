@@ -11,7 +11,12 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { vibrateSuccess, vibrateError } from '../utils/haptics';
 import { notify } from '../services/notifications';
 import { trackMetric } from '../services/metrics';
-import { submitQuizAnswer } from '../services/api';
+import { prefetchExplanation, submitQuizAnswer } from '../services/api';
+
+const runtimeEnv = typeof import.meta !== 'undefined' ? import.meta.env || {} : {};
+const AI_EXPLAIN_ENABLED = runtimeEnv.PROD
+  ? runtimeEnv.VITE_AI_EXPLAIN_ENABLED === 'true'
+  : runtimeEnv.MODE === 'test' || runtimeEnv.VITE_AI_EXPLAIN_ENABLED === 'true';
 
 /**
  * Easy mode:
@@ -34,8 +39,9 @@ const EasyMode = () => {
   } = useGameData();
   const currentStreak = useGameMetaStore((s) => s.currentStreak);
   const levelUpNotification = useGameMetaStore((s) => s.levelUpNotification);
+  const setLevelUpNotification = useGameMetaStore((s) => s.setLevelUpNotification);
   // Paires (id, label) alignées.
-  const { t, getTaxonDisplayNames, nameFormat } = useLanguage();
+  const { t, language, getTaxonDisplayNames, nameFormat } = useLanguage();
   const soundUrl = normalizeMediaUrl(question?.sounds?.[0]?.file_url);
   const soundType = getAudioMimeType(soundUrl);
   const showAudio = (mediaType === 'sounds' || mediaType === 'both') && !!soundUrl;
@@ -154,6 +160,20 @@ const EasyMode = () => {
         vibrateSuccess();
       } else {
         vibrateError();
+        if (AI_EXPLAIN_ENABLED && validation?.correct_taxon_id && selected?.id) {
+          const hasSounds = Array.isArray(question?.sounds) && question.sounds.length > 0;
+          const hasImages = Array.isArray(question?.image_urls) && question.image_urls.length > 0;
+          const explainMediaType = mediaType === 'sounds' || (hasSounds && !hasImages) ? 'sound' : 'photo';
+          void prefetchExplanation({
+            correctId: validation.correct_taxon_id,
+            wrongId: selected.id,
+            locale: language,
+            mode: 'brief',
+            mediaType: explainMediaType,
+            packId: activePackId || null,
+            gameMode: 'easy',
+          });
+        }
       }
 
       if (summaryTimeoutRef.current) {
@@ -186,6 +206,8 @@ const EasyMode = () => {
     activePackId,
     isReviewMode,
     questionCount,
+    language,
+    mediaType,
   ]);
 
   const handleSkipToSummary = useCallback(() => {
@@ -239,7 +261,7 @@ const EasyMode = () => {
         <LevelUpNotification 
           oldLevel={levelUpNotification.oldLevel}
           newLevel={levelUpNotification.newLevel}
-          onClose={() => {}}
+          onClose={() => setLevelUpNotification(null)}
         />
       )}
       

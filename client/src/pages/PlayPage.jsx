@@ -19,6 +19,7 @@ const PlayPage = () => {
     mediaType,
     isReviewMode,
     startGame,
+    resetToLobby,
     isStartingNewGame,
     rarityCelebration,
     setRarityCelebration,
@@ -27,10 +28,10 @@ const PlayPage = () => {
   const { t } = useLanguage();
 
   useEffect(() => {
-    if (!isGameActive && !isStartingNewGame) {
+    if (!isGameActive && !isStartingNewGame && !error) {
       navigate(isGameOver ? '/end' : '/', { replace: true });
     }
-  }, [isGameActive, isGameOver, isStartingNewGame, navigate]);
+  }, [error, isGameActive, isGameOver, isStartingNewGame, navigate]);
 
   const handleRetry = useCallback(() => {
     clearError();
@@ -42,7 +43,7 @@ const PlayPage = () => {
     });
   }, [clearError, gameMode, isReviewMode, maxQuestions, mediaType, startGame]);
 
-  if (error && isGameActive) {
+  if (error && (isGameActive || isStartingNewGame)) {
     const errorMessage =
       typeof error === 'string' && error.trim()
         ? error
@@ -62,7 +63,11 @@ const PlayPage = () => {
             <button
               type="button"
               className="btn btn--secondary"
-              onClick={() => navigate('/', { replace: true })}
+              onClick={() => {
+                clearError();
+                resetToLobby(true);
+                navigate('/', { replace: true });
+              }}
             >
               {t('common.home', {}, 'Accueil')}
             </button>

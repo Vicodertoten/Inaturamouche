@@ -6,6 +6,7 @@ import {
   clearWikiEvidenceCache,
 } from '../server/services/ai/wikiEvidence.js';
 import {
+  COACH_PROMPT_VERSION,
   calculateSeverity,
   findCommonAncestor,
   resolveThinkingConfig,
@@ -18,6 +19,7 @@ import {
 } from '../server/services/ai/explanationCache.js';
 import {
   generateCustomExplanation,
+  resolveTaxaForCoach,
   resetCoachServiceStateForTests,
 } from '../server/services/ai/coachService.js';
 
@@ -351,4 +353,49 @@ test('recordExplanationFeedback flags needs_regen once at >=3 majority downvotes
   const afterRegen = await recordExplanationFeedback({ correctId: BLACKBIRD.id, wrongId: MARSH_TIT.id, mediaType: 'photo', locale: 'fr', vote: 'down' }, { isPgReadyFn: () => false });
   assert.equal(afterRegen.needsRegen, false);
   assert.equal(afterRegen.needsReview, true);
+});
+
+test('Lot 4A: coach prompt v2.1 enforces warm French tutoiement and resolveTaxaForCoach handles Map returns', async () => {
+  assert.equal(COACH_PROMPT_VERSION, 'v2.1');
+  const frPrompt = buildCoachPrompt({
+    correctTaxon: MARSH_TIT,
+    wrongTaxon: WILLOW_TIT,
+    locale: 'fr',
+    mediaType: 'photo',
+    severity: 'CLOSE',
+  });
+  assert.match(frPrompt.systemInstruction, /informal "tu"/i);
+
+  const enPrompt = buildCoachPrompt({
+    correctTaxon: MARSH_TIT,
+    wrongTaxon: WILLOW_TIT,
+    locale: 'en',
+    mediaType: 'photo',
+    severity: 'CLOSE',
+  });
+  assert.doesNotMatch(enPrompt.systemInstruction, /informal "tu"/i);
+
+  // resolveTaxaForCoach should properly read Map returned by getTaxaDetailsLocal without calling iNat
+  const fakeMap = new Map([
+    [String(MARSH_TIT.id), MARSH_TIT],
+    [String(WILLOW_TIT.id), WILLOW_TIT],
+  ]);
+  let inatCalled = false;
+  const resolved = await resolveTaxaForCoach(MARSH_TIT.id, WILLOW_TIT.id, 'fr', {
+    getTaxonByIdLocalFn: () => null,
+    getTaxaDetailsLocalFn: (ids) => {
+      const m = new Map();
+      for (const id of ids) {
+        if (fakeMap.has(String(id))) m.set(String(id), fakeMap.get(String(id)));
+      }
+      return m;
+    },
+    getFullTaxaDetailsFn: async () => {
+      inatCalled = true;
+      return [];
+    },
+  });
+  assert.equal(inatCalled, false);
+  assert.equal(resolved.correctTaxon?.name, MARSH_TIT.name);
+  assert.equal(resolved.wrongTaxon?.name, WILLOW_TIT.name);
 });

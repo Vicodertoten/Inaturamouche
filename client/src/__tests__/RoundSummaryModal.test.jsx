@@ -4,6 +4,7 @@ import RoundSummaryModal from '../components/RoundSummaryModal.jsx';
 
 const fetchExplanationMock = vi.fn();
 const submitExplanationFeedbackMock = vi.fn(async () => ({ ok: true }));
+const getTaxonDetailsMock = vi.fn(async () => null);
 const trackMetricMock = vi.fn();
 
 vi.mock('../shared/ui', () => ({
@@ -12,6 +13,7 @@ vi.mock('../shared/ui', () => ({
 
 vi.mock('../context/LanguageContext.jsx', () => ({
   useLanguage: () => ({
+    language: 'fr',
     t: (_key, _params, fallback) => fallback || _key,
     getTaxonDisplayNames: (taxon) => ({
       primary: taxon.preferred_common_name || taxon.name,
@@ -35,13 +37,14 @@ vi.mock('../context/GameContext.jsx', () => ({
   useGameData: () => ({
     activePackId: 'belgium_birds',
     gameMode: 'easy',
+    mediaType: 'images',
   }),
 }));
 
 vi.mock('../services/api', () => ({
   fetchExplanation: (...args) => fetchExplanationMock(...args),
   submitExplanationFeedback: (...args) => submitExplanationFeedbackMock(...args),
-  getTaxonDetails: vi.fn(async () => null),
+  getTaxonDetails: (...args) => getTaxonDetailsMock(...args),
 }));
 
 vi.mock('../services/metrics', () => ({
@@ -51,6 +54,7 @@ vi.mock('../services/metrics', () => ({
 const question = {
   round_id: 'round-1',
   image_url: 'https://static.inaturalist.org/photos/1/medium.jpeg',
+  image_urls: ['https://media.inaturaquizz.com/media/photos/1/medium.webp'],
   image_meta: [{ width: 1200, height: 800 }],
   bonne_reponse: {
     id: 1,
@@ -84,6 +88,8 @@ function createDeferred() {
 describe('RoundSummaryModal', () => {
   beforeEach(() => {
     fetchExplanationMock.mockReset();
+    submitExplanationFeedbackMock.mockClear();
+    getTaxonDetailsMock.mockClear();
     trackMetricMock.mockReset();
   });
 
@@ -91,13 +97,13 @@ describe('RoundSummaryModal', () => {
     vi.useRealTimers();
   });
 
-  it('shows only attributed sources in the brief summary and source list', async () => {
+  it('renders clean Coach naturaliste cards without duplicate header/text, and toggles attributed sources', async () => {
     fetchExplanationMock.mockResolvedValueOnce({
       mode: 'brief',
       confidence: 'model_guided',
       fallback: false,
       brief: {
-        displayText: 'Compare la silhouette droite et le bec crochu.',
+        displayText: 'Silhouette droite et bec crochu',
         keyDifference: 'Silhouette droite et bec crochu',
         whyTempting: 'allure trapue proche au premier regard',
         nextLookFor: 'un long cou et un bec crochu',
@@ -142,14 +148,19 @@ describe('RoundSummaryModal', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Compare la silhouette droite et le bec crochu.')).toBeInTheDocument();
+      expect(screen.getByText('Silhouette droite et bec crochu')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/1 source/)).toBeInTheDocument();
-    expect(screen.getByText(/iNaturalist/)).toBeInTheDocument();
-    expect(screen.queryByText(/GBIF/)).not.toBeInTheDocument();
+    // Single header title (no duplicated eyebrow + headline) and no technical confidence badge
+    expect(screen.getAllByText('Coach naturaliste')).toHaveLength(1);
+    expect(screen.queryByText('Sources cohérentes')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Voir les sources/i }));
+    // Key difference appears ONCE (no duplicated displayText paragraph above the 3 cards)
+    expect(screen.getAllByText('Silhouette droite et bec crochu')).toHaveLength(1);
+
+    // Compact Sources (1) button opens only attributed sources
+    const sourcesBtn = screen.getByRole('button', { name: /Sources \(1\)/i });
+    fireEvent.click(sourcesBtn);
 
     expect(screen.getByText('Grand Cormoran — iNaturalist')).toBeInTheDocument();
     expect(screen.queryByText('Grand Cormoran — GBIF')).not.toBeInTheDocument();
@@ -181,6 +192,8 @@ describe('RoundSummaryModal', () => {
     });
 
     expect(screen.getByText(/Le repère rapide n'est pas disponible/)).toBeInTheDocument();
+    // No disabled Sources button when there are 0 sources
+    expect(screen.queryByRole('button', { name: /Sources/i })).not.toBeInTheDocument();
   });
 
   it('keeps loading the brief explanation until the server responds', async () => {
@@ -206,7 +219,6 @@ describe('RoundSummaryModal', () => {
     });
 
     expect(screen.queryByText('Conseil générique')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Le repere rapide n'est pas disponible/)).not.toBeInTheDocument();
     expect(document.querySelector('.explanation-brief-loading')).not.toBeNull();
 
     await act(async () => {
@@ -215,8 +227,8 @@ describe('RoundSummaryModal', () => {
         confidence: 'grounded',
         fallback: false,
         brief: {
-          displayText: 'Compare la silhouette droite et le bec crochu.',
-          keyDifference: 'Silhouette droite et bec crochu',
+          displayText: 'Silhouette droite et bec crochu.',
+          keyDifference: 'Silhouette droite et bec crochu.',
           whyTempting: 'allure trapue proche au premier regard',
           nextLookFor: 'un long cou et un bec crochu',
           support: {
@@ -243,42 +255,47 @@ describe('RoundSummaryModal', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByText('Compare la silhouette droite et le bec crochu.')).toBeInTheDocument();
+    expect(screen.getByText('Silhouette droite et bec crochu.')).toBeInTheDocument();
     expect(screen.queryByText('Conseil générique')).not.toBeInTheDocument();
   });
 
-  it('hides the removed full photo analysis button (single AI mode)', async () => {
+  it('falls back to question.image_urls[0] when bonne_reponse.default_photo is missing', () => {
+    const questionWithoutTaxonPhoto = {
+      ...question,
+      bonne_reponse: {
+        ...question.bonne_reponse,
+        default_photo: null,
+      },
+    };
+
+    render(
+      <RoundSummaryModal
+        status="win"
+        question={questionWithoutTaxonPhoto}
+        userAnswer={null}
+        onNext={() => {}}
+      />
+    );
+
+    const img = screen.getByAltText('Grand Cormoran');
+    expect(img).toHaveAttribute('src', 'https://media.inaturaquizz.com/media/photos/1/medium.webp');
+  });
+
+  it('does not trigger onNext when pressing Enter on a secondary button inside the modal', async () => {
+    const onNext = vi.fn();
     fetchExplanationMock.mockResolvedValueOnce({
       mode: 'brief',
-      confidence: 'model_guided',
+      confidence: 'grounded',
       fallback: false,
-      trace_id: 'trace-brief',
-      pair_key: 'round-1:1:2:brief',
       brief: {
-        displayText: 'Compare la silhouette droite et le bec crochu.',
-        keyDifference: 'Silhouette droite et bec crochu',
-        whyTempting: 'allure trapue proche au premier regard',
-        nextLookFor: 'un long cou et un bec crochu',
-        support: {
-          level: 'model_guided',
-          sourceIds: ['inat-desc-1'],
-        },
-        supportByField: {
-          keyDifference: ['inat-desc-1'],
-          whyTempting: [],
-          nextLookFor: ['inat-desc-1'],
-        },
+        displayText: 'Silhouette droite et bec crochu.',
+        keyDifference: 'Silhouette droite et bec crochu.',
+        whyTempting: 'allure trapue proche',
+        nextLookFor: 'bec crochu',
+        support: { level: 'grounded', sourceIds: [] },
+        supportByField: { keyDifference: [], whyTempting: [], nextLookFor: [] },
       },
-      sources: [
-        {
-          id: 'inat-desc-1',
-          provider: 'inaturalist',
-          kind: 'description',
-          label: 'Grand Cormoran — iNaturalist',
-          url: 'https://www.inaturalist.org/taxa/1',
-          snippet: 'Silhouette droite, bec crochu, cou long.',
-        },
-      ],
+      sources: [],
     });
 
     render(
@@ -286,15 +303,17 @@ describe('RoundSummaryModal', () => {
         status="lose"
         question={question}
         userAnswer={userAnswer}
-        onNext={() => {}}
+        onNext={onNext}
         explanationContext={{ correctId: 1, wrongId: 2 }}
       />
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Sources cohérentes')).toBeInTheDocument();
-    });
+    const upBtn = await screen.findByRole('button', { name: /Conseil utile/i });
+    fireEvent.keyDown(upBtn, { key: 'Enter' });
+    expect(onNext).not.toHaveBeenCalled();
 
-    expect(screen.queryByRole('button', { name: /Analyser cette photo/i })).not.toBeInTheDocument();
+    // Pressing Enter on window/body still advances to the next question
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 });

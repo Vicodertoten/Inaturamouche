@@ -15,7 +15,7 @@ const MONTH_LABELS = {
 
 const AMBIGUOUS_PRONOUN_RE = /\b(le premier|la première|l['’]autre|the first one|the other one|de eerste|de andere soort)\b/i;
 
-export const COACH_PROMPT_VERSION = 'v2';
+export const COACH_PROMPT_VERSION = 'v2.1';
 
 export const COACH_RESPONSE_SCHEMA = {
   type: 'object',
@@ -161,9 +161,14 @@ export function buildCoachPrompt({
     ? '\nQUALITY NOTE: A previous explanation for this pair was rated unhelpful by players. Be extra clear, concrete, and focus on an unmistakable, easy-to-spot field mark.'
     : '';
 
+  const toneDirective =
+    locale === 'fr'
+      ? 'TONE (FR): Address the player warmly using informal "tu" (tutoiement: "Regarde…", "Écoute…", "Vérifie…"), never "vous".'
+      : '';
+
   const systemInstruction = `You are a concise, expert field naturalist coach for a biodiversity quiz.
 Write strictly in ${langName}.
-${mediaDirective}
+${toneDirective ? `${toneDirective}\n` : ''}${mediaDirective}
 ${severityDirective}${regenDirective}
 
 STRICT RULES:

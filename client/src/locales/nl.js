@@ -551,7 +551,9 @@ const nl = {
   summary: {
     win_title: 'Soort gevonden!',
     lose_title: 'Jammer!',
-    explanation_title: 'AI-veldhint',
+    explanation_title: 'Natuurcoach',
+    media_sound_badge: 'Audio',
+    sources_count_button: 'Bronnen ({count})',
     explanation_sources: 'Gebruikte bronnen',
     explanation_detail_title: 'Analyse van deze foto',
     explanation_detail_button: 'Analyseer deze foto',

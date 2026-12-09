@@ -384,14 +384,77 @@ export const submitQuizAnswer = (
   );
 };
 
+const EXPLANATION_PREFETCH_TTL_MS = 30_000;
+const explanationPrefetchCache = new Map();
+
+function buildExplanationPrefetchKey(payload) {
+  if (!payload || !payload.correctId || !payload.wrongId) return null;
+  const media = payload.mediaType === 'sound' ? 'sound' : 'photo';
+  const loc = payload.locale || 'fr';
+  return `${payload.correctId}:${payload.wrongId}:${media}:${loc}`;
+}
+
+function normalizeExplanationRequestPayload(correctIdOrPayload, wrongId, locale = 'fr') {
+  return correctIdOrPayload && typeof correctIdOrPayload === 'object'
+    ? { ...correctIdOrPayload, mode: 'brief' }
+    : { correctId: correctIdOrPayload, wrongId, locale, mode: 'brief' };
+}
+
 /**
- * Récupère l'explication IA pour une réponse incorrecte.
+ * Précharge une explication IA dès la détection d'une mauvaise réponse (ex. pendant
+ * le délai de transition 600ms avant ouverture du récap) pour supprimer la latence perçue.
+ */
+export const prefetchExplanation = (correctIdOrPayload, wrongId, locale = 'fr') => {
+  const payload = normalizeExplanationRequestPayload(correctIdOrPayload, wrongId, locale);
+  const key = buildExplanationPrefetchKey(payload);
+  if (!key) return null;
+
+  const now = Date.now();
+  const existing = explanationPrefetchCache.get(key);
+  if (existing && existing.expiresAt > now) {
+    return existing.promise;
+  }
+
+  const promise = apiPost('/api/quiz/explain', payload, {
+    timeout: 8000,
+    maxRetries: 0,
+    silent: true,
+  });
+
+  // Evict on error so a subsequent explicit fetch can retry cleanly
+  promise.catch(() => {
+    const current = explanationPrefetchCache.get(key);
+    if (current?.promise === promise) {
+      explanationPrefetchCache.delete(key);
+    }
+  });
+
+  // Keep map small
+  if (explanationPrefetchCache.size > 16) {
+    for (const [entryKey, entry] of explanationPrefetchCache.entries()) {
+      if (entry.expiresAt <= now) explanationPrefetchCache.delete(entryKey);
+    }
+  }
+
+  explanationPrefetchCache.set(key, {
+    promise,
+    expiresAt: now + EXPLANATION_PREFETCH_TTL_MS,
+  });
+  return promise;
+};
+
+/**
+ * Récupère l'explication IA pour une réponse incorrecte (réutilise le prefetch si en cours).
  */
 export const fetchExplanation = (correctIdOrPayload, wrongId, locale = 'fr') => {
-  const payload =
-    correctIdOrPayload && typeof correctIdOrPayload === 'object'
-      ? { ...correctIdOrPayload, mode: 'brief' }
-      : { correctId: correctIdOrPayload, wrongId, locale, mode: 'brief' };
+  const payload = normalizeExplanationRequestPayload(correctIdOrPayload, wrongId, locale);
+  const key = buildExplanationPrefetchKey(payload);
+  if (key) {
+    const cached = explanationPrefetchCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.promise;
+    }
+  }
   return apiPost('/api/quiz/explain', payload, {
     timeout: 8000,
     maxRetries: 0,
@@ -457,8 +520,8 @@ export const submitBugReport = ({
 /**
  * Détails complets pour un taxon.
  */
-export const getTaxonDetails = (id, locale = "fr") =>
-  apiGet(`/api/taxon/${id}`, { locale });
+export const getTaxonDetails = (id, locale = "fr", options = {}) =>
+  apiGet(`/api/taxon/${id}`, { locale }, options);
 
 /**
  * Autocomplétion des taxons (même API que chez toi).

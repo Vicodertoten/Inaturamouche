@@ -49,6 +49,8 @@ function BottomSheet({
   const contentRef = useRef(null);
   const previousFocusRef = useRef(null);
   const dragState = useRef(null);
+  const dismissedRef = useRef(false);
+  const dismissTimerRef = useRef(null);
   const [currentSnap, setCurrentSnap] = useState(initialSnap);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -61,6 +63,11 @@ function BottomSheet({
   // ─── Open / close lifecycle ────────────────────────────────
   useEffect(() => {
     if (open) {
+      dismissedRef.current = false;
+      if (dismissTimerRef.current) {
+        clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
       previousFocusRef.current = document.activeElement;
       setCurrentSnap(initialSnap);
       setIsClosing(false);
@@ -75,13 +82,18 @@ function BottomSheet({
     }
     return () => {
       document.body.style.overflow = '';
+      if (dismissTimerRef.current) {
+        clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
     };
   }, [open, initialSnap]);
 
   // Focus management
   useEffect(() => {
     if (open && isVisible && contentRef.current) {
-      const firstFocusable = contentRef.current.querySelector(FOCUSABLE_SELECTOR);
+      const preferredTarget = contentRef.current.querySelector('[data-autofocus="true"]:not([disabled])');
+      const firstFocusable = preferredTarget || contentRef.current.querySelector(FOCUSABLE_SELECTOR);
       if (firstFocusable) {
         firstFocusable.focus();
       } else {
@@ -99,22 +111,36 @@ function BottomSheet({
 
   // ─── Dismiss with animation ────────────────────────────────
   const dismiss = useCallback(() => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
     setIsClosing(true);
+
+    let finished = false;
+    const sheet = sheetRef.current;
+
     const afterAnimation = () => {
+      if (finished) return;
+      finished = true;
+      if (dismissTimerRef.current) {
+        clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
+      if (sheet) {
+        sheet.removeEventListener('transitionend', onEnd);
+      }
       setIsClosing(false);
       setIsVisible(false);
       onClose();
     };
-    // Wait for CSS transition to finish
-    const sheet = sheetRef.current;
+
+    const onEnd = (event) => {
+      if (event && event.target !== sheet) return;
+      afterAnimation();
+    };
+
     if (sheet) {
-      const onEnd = () => {
-        sheet.removeEventListener('transitionend', onEnd);
-        afterAnimation();
-      };
       sheet.addEventListener('transitionend', onEnd);
-      // Fallback if transitionend never fires
-      setTimeout(afterAnimation, 400);
+      dismissTimerRef.current = setTimeout(afterAnimation, 400);
     } else {
       afterAnimation();
     }

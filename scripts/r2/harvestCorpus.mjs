@@ -711,12 +711,13 @@ async function main() {
   }
 
   const upsertTaxonBasic = db.prepare(`
-    INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, wikipedia_url)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, wikipedia_url, default_photo_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       iconic_taxon_id = COALESCE(excluded.iconic_taxon_id, taxa.iconic_taxon_id),
       ancestor_ids = CASE WHEN length(excluded.ancestor_ids) > 2 THEN excluded.ancestor_ids ELSE taxa.ancestor_ids END,
-      wikipedia_url = COALESCE(excluded.wikipedia_url, taxa.wikipedia_url)
+      wikipedia_url = COALESCE(excluded.wikipedia_url, taxa.wikipedia_url),
+      default_photo_json = COALESCE(taxa.default_photo_json, excluded.default_photo_json)
   `);
 
   const upsertObs = db.prepare(`
@@ -890,6 +891,17 @@ async function main() {
         if (!entry) continue;
         const { obs, mirroredPhotos, mirroredSounds, licenseCode } = entry;
         const taxon = obs.taxon || {};
+        const firstPhoto = Array.isArray(mirroredPhotos) && mirroredPhotos[0] ? mirroredPhotos[0] : null;
+        const defaultPhotoJson = firstPhoto
+          ? JSON.stringify({
+              url: firstPhoto.url || firstPhoto.medium_url,
+              medium_url: firstPhoto.medium_url || firstPhoto.url,
+              small_url: firstPhoto.small_url || firstPhoto.medium_url || firstPhoto.url,
+              square_url: firstPhoto.square_url || firstPhoto.small_url || firstPhoto.medium_url,
+              attribution: firstPhoto.attribution || null,
+              license_code: firstPhoto.license_code || null,
+            })
+          : null;
         upsertTaxonBasic.run(
           obs.taxon_id,
           taxon.name || `Taxon ${obs.taxon_id}`,
@@ -898,7 +910,8 @@ async function main() {
           encodeIdCsv(taxon.ancestor_ids || []),
           '[]',
           taxon.preferred_common_name || null,
-          taxon.wikipedia_url || null
+          taxon.wikipedia_url || null,
+          defaultPhotoJson
         );
 
         upsertObs.run(
