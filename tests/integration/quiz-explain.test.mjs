@@ -99,15 +99,23 @@ function buildExternalFetchMock({
       };
     }
 
-    if (rawUrl.includes('/page/summary/')) {
+    if (rawUrl.includes('wikipedia.org')) {
       return {
         ok: true,
         status: 200,
         statusText: 'OK',
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({
-          type: 'standard',
-          extract:
-            'Silhouette droite, bec crochu et structure stable sont des repères visuels utiles pour identifier cette espèce.',
+          query: {
+            pages: {
+              1: {
+                title: 'Species page',
+                extract:
+                  'Overview text.\n\n== Description ==\nSilhouette droite, bec crochu et structure stable sont des repères visuels utiles pour identifier cette espèce.',
+                langlinks: [{ lang: 'fr', '*': 'Espèce test' }],
+              },
+            },
+          },
         }),
         text: async () => '',
       };
@@ -384,30 +392,50 @@ integrationTest('POST /api/quiz/explain rejects invalid payloads with standardiz
   assert.ok(Array.isArray(body.error.issues));
 });
 
-integrationTest('POST /api/quiz/explain is rate-limited for abusive callers', async () => {
-  globalThis.fetch = buildExternalFetchMock();
-  const maxAttempts = Math.max(config.explainRateLimitPerMinute, 1) + 5;
-  let limitedResponse = null;
+integrationTest('POST /api/quiz/explain serves cached pairs cleanly and accepts feedback votes', async () => {
+  globalThis.fetch = buildExternalFetchMock({
+    aiText: buildBriefAiJson({
+      keyDifference: 'Species 303 a un bec plus fin et une queue plus longue que Species 404.',
+      whyTempting: 'Species 303 et Species 404 ont une silhouette proche en vol.',
+      nextLookFor: 'Repère la queue longue et le bec fin de Species 303.',
+    }),
+  });
 
-  for (let i = 0; i < maxAttempts; i += 1) {
-    const res = await postExplain({
+  const first = await postExplain({
+    correctId: 303,
+    wrongId: 404,
+    locale: 'fr',
+    mediaType: 'sound',
+  });
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.mediaType, 'sound');
+
+  const feedbackRes = await fetch(`${baseUrl}/api/quiz/explain/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
       correctId: 303,
       wrongId: 404,
+      mediaType: 'sound',
       locale: 'fr',
-    });
-    if (res.status === 429) {
-      limitedResponse = res;
-      break;
-    }
-  }
+      vote: 'up',
+    }),
+  });
+  assert.equal(feedbackRes.status, 200);
+  const fbBody = await feedbackRes.json();
+  assert.equal(fbBody.ok, true);
 
-  assert.ok(limitedResponse, 'Expected a 429 response from explain rate limiter');
-  const body = await limitedResponse.json();
-  assert.equal(limitedResponse.status, 429);
-  assert.ok(
-    ['EXPLAIN_RATE_LIMIT_EXCEEDED', 'EXPLAIN_DAILY_QUOTA_EXCEEDED'].includes(body.error.code),
-    `Unexpected rate-limit error code: ${body.error.code}`
-  );
-  assert.equal(typeof body.error.requestId, 'string');
-  assert.equal(limitedResponse.headers.get('x-request-id'), body.error.requestId);
+  const invalidFb = await fetch(`${baseUrl}/api/quiz/explain/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      correctId: 303,
+      wrongId: 303,
+      mediaType: 'sound',
+      locale: 'fr',
+      vote: 'up',
+    }),
+  });
+  assert.equal(invalidFb.status, 400);
 });

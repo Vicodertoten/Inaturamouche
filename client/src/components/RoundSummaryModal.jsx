@@ -5,7 +5,7 @@ import { toSafeHttpUrl } from '../utils/mediaUtils';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { useUser } from '../context/UserContext.jsx';
 import { useGameData } from '../context/GameContext.jsx';
-import { fetchExplanation, getTaxonDetails } from '../services/api';
+import { fetchExplanation, getTaxonDetails, submitExplanationFeedback } from '../services/api';
 import { trackMetric } from '../services/metrics';
 import {
   SOURCE_PROVIDER_LABELS,
@@ -24,7 +24,7 @@ const AI_EXPLAIN_ENABLED = runtimeEnv.PROD
 const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationContext }) => {
   const { t, language, getTaxonDisplayNames } = useLanguage();
   const { profile } = useUser();
-  const { activePackId, gameMode } = useGameData();
+  const { activePackId, gameMode, mediaType } = useGameData();
   const lang = language;
 
   const [briefData, setBriefData] = useState(null);
@@ -34,6 +34,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
   const [briefPairKey, setBriefPairKey] = useState(null);
   const [briefLoading, setBriefLoading] = useState(false);
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
+  const [feedbackVote, setFeedbackVote] = useState(null); // null | 'up' | 'down'
   const [userDetailOverride, setUserDetailOverride] = useState(null);
 
   const buttonRef = useRef(null);
@@ -92,6 +93,12 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
   const userDisplayTaxon = getTaxonDetailsForDisplay(mergedUserTaxon);
   const explanationCorrectId = explanationContext?.correctId || correctDisplayTaxon.id;
   const explanationWrongId = explanationContext?.wrongId || userDisplayTaxon.id;
+  const explanationMediaType = useMemo(() => {
+    const hasSounds = Array.isArray(question?.sounds) && question.sounds.length > 0;
+    const hasImages = Array.isArray(question?.image_urls) && question.image_urls.length > 0;
+    if (mediaType === 'sounds' || (hasSounds && !hasImages)) return 'sound';
+    return 'photo';
+  }, [mediaType, question?.image_urls, question?.sounds]);
   const pairBaseKey = useMemo(
     () => `${question?.round_id || 'round'}:${explanationCorrectId || ''}:${explanationWrongId || ''}`,
     [explanationCorrectId, explanationWrongId, question?.round_id]
@@ -266,6 +273,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
           wrongId: explanationWrongId,
           locale: lang,
           mode: 'brief',
+          mediaType: explanationMediaType,
           packId: activePackId || null,
           gameMode: gameMode || null,
           masteryBucket,
@@ -346,6 +354,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
     activePackId,
     confusionBucket,
     explanationCorrectId,
+    explanationMediaType,
     explanationWrongId,
     gameMode,
     isWin,
@@ -361,7 +370,23 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
     trackedRenderedRef.current = null;
     trackedBadgeRef.current = null;
     setSourcesExpanded(false);
+    setFeedbackVote(null);
   }, [explanationCorrectId, explanationWrongId, isWin, pairBaseKey]);
+
+  const handleFeedbackVote = useCallback(
+    (vote) => {
+      if (feedbackVote || !explanationCorrectId || !explanationWrongId) return;
+      setFeedbackVote(vote);
+      void submitExplanationFeedback({
+        correctId: explanationCorrectId,
+        wrongId: explanationWrongId,
+        mediaType: explanationMediaType,
+        locale: lang,
+        vote,
+      }).catch(() => {});
+    },
+    [explanationCorrectId, explanationMediaType, explanationWrongId, feedbackVote, lang]
+  );
 
   const toggleSourcesExpanded = useCallback(() => {
     setSourcesExpanded((prev) => {
@@ -492,6 +517,9 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
               briefData={briefData}
               briefConfidence={briefConfidence}
               confidenceLabel={confidenceLabel}
+              mediaType={explanationMediaType}
+              feedbackVote={feedbackVote}
+              onFeedbackVote={handleFeedbackVote}
               visibleSources={visibleSources}
               visibleSourceKindSummary={visibleSourceKindSummary}
               sourceProviders={sourceProviders}

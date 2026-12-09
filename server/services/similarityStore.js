@@ -243,6 +243,76 @@ export function getConfusionMapForTaxonIds(taxonIds) {
   return confusionMap.size > 0 ? confusionMap : null;
 }
 
+/**
+ * Read local phenology / seasonal profile for a taxon from `taxon_eco_profile` (<0.2 ms, 0 network).
+ * @param {number|string} taxonId
+ * @returns {{ taxonId: number, months: number[], geoObsCount: number, monthObsCount: number }|null}
+ */
+export function getTaxonEcoProfileLocal(taxonId) {
+  if (!dbInstance) return null;
+  const id = Number.parseInt(String(taxonId), 10);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  try {
+    const row = dbInstance
+      .prepare(
+        'SELECT taxon_id, months_json, geo_obs_count, month_obs_count FROM taxon_eco_profile WHERE taxon_id = ?'
+      )
+      .get(id);
+    if (!row) return null;
+    let months = [];
+    try {
+      const parsed = JSON.parse(row.months_json || '[]');
+      if (Array.isArray(parsed)) months = parsed.map(Number).filter((n) => Number.isFinite(n));
+    } catch {
+      months = [];
+    }
+    return {
+      taxonId: id,
+      months,
+      geoObsCount: Number(row.geo_obs_count || 0),
+      monthObsCount: Number(row.month_obs_count || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read pairwise similarity / confusion edge between two taxa from `similarity_edges` (<0.2 ms).
+ * @param {number|string} correctTaxonId
+ * @param {number|string} wrongTaxonId
+ * @returns {{ score: number, closeness: number, ecoScore: number, inatScore: number, playerScore: number, source: string }|null}
+ */
+export function getPairSimilarityLocal(correctTaxonId, wrongTaxonId) {
+  if (!dbInstance) return null;
+  const a = Number.parseInt(String(correctTaxonId), 10);
+  const b = Number.parseInt(String(wrongTaxonId), 10);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0 || a === b) return null;
+  try {
+    const row = dbInstance
+      .prepare(
+        `SELECT score, closeness, eco_score, inat_score, player_score, source
+         FROM similarity_edges
+         WHERE (target_taxon_id = ? AND candidate_taxon_id = ?)
+            OR (target_taxon_id = ? AND candidate_taxon_id = ?)
+         ORDER BY score DESC
+         LIMIT 1`
+      )
+      .get(a, b, b, a);
+    if (!row) return null;
+    return {
+      score: Number(row.score || 0),
+      closeness: Number(row.closeness || 0),
+      ecoScore: Number(row.eco_score ?? 0.5),
+      inatScore: Number(row.inat_score || 0),
+      playerScore: Number(row.player_score || 0),
+      source: String(row.source || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default {
   openSimilarityStore,
   closeSimilarityStore,
@@ -250,4 +320,6 @@ export default {
   getSimilarityStoreStatus,
   syncSimilarityFromR2,
   getConfusionMapForTaxonIds,
+  getTaxonEcoProfileLocal,
+  getPairSimilarityLocal,
 };

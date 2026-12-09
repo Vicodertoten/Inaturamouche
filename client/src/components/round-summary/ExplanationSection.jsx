@@ -7,6 +7,9 @@ const ExplanationSection = ({
   briefData,
   briefConfidence,
   confidenceLabel,
+  mediaType = 'photo',
+  feedbackVote = null,
+  onFeedbackVote = null,
   visibleSources,
   visibleSourceKindSummary,
   sourceProviders,
@@ -14,6 +17,12 @@ const ExplanationSection = ({
   onToggleSources,
   sourceCoverageById,
 }) => {
+  const showFeedbackBar =
+    Boolean(briefData) && !briefLoading && briefConfidence !== 'fallback' && typeof onFeedbackVote === 'function';
+  const nextCueTitle =
+    mediaType === 'sound'
+      ? t('summary.brief_next_listen_for_title', {}, 'À écouter')
+      : t('summary.brief_next_look_for_title', {}, 'À regarder');
   const sourceToggleLabel = sourcesExpanded
     ? t('summary.sources_toggle_hide', {}, 'Masquer les sources')
     : t('summary.sources_toggle_show', {}, 'Voir les sources');
@@ -67,12 +76,39 @@ const ExplanationSection = ({
                     <p className="explanation-brief-card__text">{briefData.whyTempting}</p>
                   </article>
                   <article className="explanation-brief-card">
-                    <h4 className="explanation-brief-card__title">
-                      {t('summary.brief_next_look_for_title', {}, 'À regarder')}
-                    </h4>
+                    <h4 className="explanation-brief-card__title">{nextCueTitle}</h4>
                     <p className="explanation-brief-card__text">{briefData.nextLookFor}</p>
                   </article>
                 </div>
+                {showFeedbackBar && (
+                  <div className="explanation-feedback-actions" role="group" aria-label={t('summary.feedback_prompt', {}, 'Ce conseil t’a aidé ?')}>
+                    <span className="explanation-sources-panel__meta">
+                      {feedbackVote
+                        ? t('summary.feedback_thanks', {}, 'Merci pour ton retour !')
+                        : t('summary.feedback_prompt', {}, 'Ce conseil t’a aidé ?')}
+                    </span>
+                    <button
+                      type="button"
+                      className={`explanation-feedback-btn ${feedbackVote === 'up' ? 'is-active' : ''}`}
+                      onClick={() => onFeedbackVote('up')}
+                      disabled={Boolean(feedbackVote)}
+                      aria-pressed={feedbackVote === 'up'}
+                      aria-label={t('summary.feedback_up', {}, 'Conseil utile')}
+                    >
+                      👍
+                    </button>
+                    <button
+                      type="button"
+                      className={`explanation-feedback-btn ${feedbackVote === 'down' ? 'is-active' : ''}`}
+                      onClick={() => onFeedbackVote('down')}
+                      disabled={Boolean(feedbackVote)}
+                      aria-pressed={feedbackVote === 'down'}
+                      aria-label={t('summary.feedback_down', {}, 'Conseil peu clair')}
+                    >
+                      👎
+                    </button>
+                  </div>
+                )}
               </section>
             )}
 

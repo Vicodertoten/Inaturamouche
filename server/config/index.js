@@ -110,11 +110,15 @@ export const config = {
   inatBackoffBaseMs: parseIntWithFallback(process.env.INAT_BACKOFF_BASE_MS, 350, { min: 50, max: 5000 }),
   inatBackoffMaxMs: parseIntWithFallback(process.env.INAT_BACKOFF_MAX_MS, 6000, { min: 300, max: 60000 }),
 
-  // AI Service (single mode; disabled by default in production until v2 redesign)
+  // AI Coach v2 (single lean mode with Postgres shared cache + adaptive thinking)
   aiApiKey: process.env.AI_API_KEY,
   aiEnabled: parseBoolean(process.env.AI_ENABLED, process.env.NODE_ENV !== 'production'),
-  aiExplanationFullEnabled: false,
-  aiExplanationFullImageAware: false,
+  aiModel: String(process.env.AI_MODEL || 'gemini-3.5-flash-lite').trim(),
+  aiFallbackModel: String(process.env.AI_FALLBACK_MODEL || 'gemini-2.5-flash-lite').trim(),
+  aiTimeoutMs: parseIntWithFallback(process.env.AI_TIMEOUT_MS, 5500, { min: 1000, max: 20000 }),
+  aiDailyGlobalCap: parseIntWithFallback(process.env.AI_DAILY_GLOBAL_CAP, 400, { min: 10, max: 50000 }),
+  aiMissPerMinutePerIp: parseIntWithFallback(process.env.AI_MISS_PER_MINUTE_PER_IP, 10, { min: 1, max: 120 }),
+  aiMissDailyQuotaPerIp: parseIntWithFallback(process.env.AI_MISS_DAILY_QUOTA_PER_IP, 30, { min: 1, max: 1000 }),
   explainRateLimitPerMinute: parseIntWithFallback(process.env.EXPLAIN_RATE_LIMIT_PER_MINUTE, 20, { min: 1, max: 200 }),
   explainDailyQuotaPerIp: parseIntWithFallback(process.env.EXPLAIN_DAILY_QUOTA_PER_IP, 200, { min: 1, max: 5000 }),
 

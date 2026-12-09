@@ -62,6 +62,14 @@ export const explainDailyLimiter = buildLimiter({
   message: 'Daily explanation quota reached for this IP.',
 });
 
+// Limiter anti-spam pour les votes qualité Coach IA (👍/👎)
+export const explainFeedbackLimiter = buildLimiter({
+  windowMs: 60 * 1000,
+  limit: 30,
+  code: 'EXPLAIN_FEEDBACK_RATE_LIMIT_EXCEEDED',
+  message: 'Too many feedback submissions. Please slow down.',
+});
+
 // Limiter anti-spam pour les signalements
 export const reportsLimiter = buildLimiter({
   windowMs: config.reportsRateLimitWindowMs,

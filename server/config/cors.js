@@ -50,6 +50,7 @@ export const corsOptions = {
     'X-Pool-Taxa',
     'X-Pool-Source',
     'X-Taxonomy-Source',
+    'X-AI-Source',
     'Server-Timing',
     'X-Timing',
   ],

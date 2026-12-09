@@ -5,14 +5,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { findPackById } from '../packs/index.js';
 import { createSeededRandom, buildCacheKey } from '../../lib/quiz-utils.js';
-import { explainDailyLimiter, explainLimiter, quizLimiter } from '../middleware/rateLimiter.js';
+import { explainFeedbackLimiter, quizLimiter } from '../middleware/rateLimiter.js';
 import { validate, quizSchema } from '../utils/validation.js';
 import { buildMonthDayFilter, geoParams, isValidISODate, getClientIp } from '../utils/helpers.js';
 import { selectionStateCache, questionQueueCache } from '../cache/selectionCache.js';
 import { buildQuizQuestion, getQueueEntry, fillQuestionQueue } from '../services/questionGenerator.js';
-import { getFullTaxaDetails } from '../services/iNaturalistClient.js';
-import { taxonDetailsCache } from '../cache/taxonDetailsCache.js';
-import { generateCustomExplanation } from '../services/aiService.js';
+import {
+  generateCustomExplanation,
+  resolveTaxaForCoach,
+  recordExplanationFeedback,
+} from '../services/aiService.js';
 import {
   createRoundSession,
   submitRoundAnswer,
@@ -32,10 +34,24 @@ const explainSchema = z
     wrongId: z.coerce.number().int().positive(),
     locale: z.enum(['fr', 'en', 'nl']).default('fr'),
     mode: z.literal('brief').default('brief'),
+    mediaType: z.enum(['photo', 'sound']).default('photo'),
     packId: z.string().trim().max(120).optional().nullable(),
     gameMode: z.enum(['easy', 'hard']).optional().nullable(),
     masteryBucket: z.enum(['new', 'fragile', 'familiar']).optional().nullable(),
     confusionBucket: z.enum(['first', 'repeat']).optional().nullable(),
+  })
+  .refine((data) => data.correctId !== data.wrongId, {
+    message: 'correctId and wrongId must differ',
+    path: ['wrongId'],
+  });
+
+const explainFeedbackSchema = z
+  .object({
+    correctId: z.coerce.number().int().positive(),
+    wrongId: z.coerce.number().int().positive(),
+    mediaType: z.enum(['photo', 'sound']).default('photo'),
+    locale: z.enum(['fr', 'en', 'nl']).default('fr'),
+    vote: z.enum(['up', 'down']),
   })
   .refine((data) => data.correctId !== data.wrongId, {
     message: 'correctId and wrongId must differ',
@@ -52,7 +68,7 @@ const submitAnswerSchema = z.object({
   seed_session: z.string().trim().max(120).optional(),
 });
 
-router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(explainSchema), async (req, res) => {
+router.post('/api/quiz/explain', validate(explainSchema), async (req, res) => {
   if (!config.aiEnabled) {
     return sendError(req, res, {
       status: 503,
@@ -65,6 +81,7 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
     wrongId,
     locale,
     mode,
+    mediaType,
     packId,
     gameMode,
     masteryBucket,
@@ -72,45 +89,18 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
   } = req.valid;
   const logger = req.log;
   const requestId = req.id;
-  const metricsSessionId = req.headers['x-client-session-id']
-    ? String(req.headers['x-client-session-id']).slice(0, 120)
-    : null;
-  const metricsAnonUserId = req.headers['x-anon-user-id']
-    ? String(req.headers['x-anon-user-id']).slice(0, 120)
-    : null;
-  const taxaIds = [correctId, wrongId];
-  
+
   try {
-    let taxaDetails = await getFullTaxaDetails(taxaIds, locale, { logger, requestId }, taxonDetailsCache);
+    const { correctTaxon, wrongTaxon } = await resolveTaxaForCoach(correctId, wrongId, locale, {
+      logger,
+      requestId,
+    });
 
-    const correctTaxon = taxaDetails.find(t => t.id === correctId);
-    const wrongTaxon = taxaDetails.find(t => t.id === wrongId);
-
-    // Si une espèce manque et qu'on n'est pas déjà en anglais, retenter avec locale anglaise
-    if ((!correctTaxon || !wrongTaxon) && locale !== 'en') {
-      logger.warn({ 
-        correctId, 
-        wrongId, 
-        locale,
-        foundIds: taxaDetails.map(t=>t.id),
-      }, 'Taxa not found in requested locale, retrying with English...');
-      
-      taxaDetails = await getFullTaxaDetails(taxaIds, 'en', { logger, requestId }, taxonDetailsCache);
-    }
-
-    const correctTaxonFinal = taxaDetails.find(t => t.id === correctId);
-    const wrongTaxonFinal = taxaDetails.find(t => t.id === wrongId);
-
-    if (!correctTaxonFinal || !wrongTaxonFinal) {
-      logger.warn({ 
-        correctId, 
-        wrongId, 
-        locale,
-        fallbackLocale: 'en',
-        foundIds: taxaDetails.map(t=>t.id),
-        foundCount: taxaDetails.length,
-        requestId
-      }, 'Could not find one or both taxa for explanation. Check if IDs exist in iNaturalist.');
+    if (!correctTaxon || !wrongTaxon) {
+      logger.warn(
+        { correctId, wrongId, locale, requestId },
+        'Could not resolve one or both taxa for explanation'
+      );
       return sendError(req, res, {
         status: 404,
         code: 'TAXON_NOT_FOUND',
@@ -118,26 +108,23 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
       });
     }
 
-    const result = await generateCustomExplanation(
-      correctTaxonFinal,
-      wrongTaxonFinal,
-      locale,
-      logger,
-      {
-        mode,
-        packId,
-        gameMode,
-        masteryBucket,
-        confusionBucket,
-        metricsSessionId,
-        metricsAnonUserId,
-      }
-    );
+    const result = await generateCustomExplanation(correctTaxon, wrongTaxon, locale, logger, {
+      mode,
+      mediaType,
+      packId,
+      gameMode,
+      masteryBucket,
+      confusionBucket,
+      clientIp: getClientIp(req),
+    });
 
-    res.json({
+    res.set('X-AI-Source', result.cacheSource || 'fallback');
+    return res.json({
       mode: result.mode || mode,
+      mediaType: result.mediaType || mediaType,
+      cacheSource: result.cacheSource || 'fallback',
       brief: result.brief || null,
-      full: result.full || null,
+      full: null,
       explanation: result.explanation,
       discriminant: result.discriminant || null,
       pedagogy: result.pedagogy || null,
@@ -149,7 +136,6 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
       pair_key: result.pairKey || null,
       severity: result.severity || null,
     });
-
   } catch (err) {
     logger.error({ err, requestId }, 'Failed to generate AI explanation');
     return sendError(req, res, {
@@ -159,6 +145,25 @@ router.post('/api/quiz/explain', explainLimiter, explainDailyLimiter, validate(e
     });
   }
 });
+
+router.post(
+  '/api/quiz/explain/feedback',
+  explainFeedbackLimiter,
+  validate(explainFeedbackSchema),
+  async (req, res) => {
+    const { correctId, wrongId, mediaType, locale, vote } = req.valid;
+    try {
+      const outcome = await recordExplanationFeedback(
+        { correctId, wrongId, mediaType, locale, vote },
+        { logger: req.log }
+      );
+      return res.json({ ok: true, updated: Boolean(outcome?.updated) });
+    } catch (err) {
+      req.log?.warn?.({ err, requestId: req.id }, 'Failed to record explanation feedback');
+      return res.json({ ok: true, updated: false });
+    }
+  }
+);
 
 router.get('/api/quiz-question', quizLimiter, validate(quizSchema), async (req, res) => {
   try {

@@ -393,11 +393,28 @@ export const fetchExplanation = (correctIdOrPayload, wrongId, locale = 'fr') => 
       ? { ...correctIdOrPayload, mode: 'brief' }
       : { correctId: correctIdOrPayload, wrongId, locale, mode: 'brief' };
   return apiPost('/api/quiz/explain', payload, {
-    timeout: 4500,
+    timeout: 8000,
     maxRetries: 0,
     silent: true,
   });
 };
+
+export const submitExplanationFeedback = ({
+  correctId,
+  wrongId,
+  mediaType = 'photo',
+  locale = 'fr',
+  vote,
+}) =>
+  apiPost(
+    '/api/quiz/explain/feedback',
+    { correctId, wrongId, mediaType, locale, vote },
+    {
+      timeout: 5000,
+      maxRetries: 0,
+      silent: true,
+    }
+  );
 
 export const submitBugReport = ({
   description,

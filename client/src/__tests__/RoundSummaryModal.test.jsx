@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RoundSummaryModal from '../components/RoundSummaryModal.jsx';
 
 const fetchExplanationMock = vi.fn();
+const submitExplanationFeedbackMock = vi.fn(async () => ({ ok: true }));
 const trackMetricMock = vi.fn();
 
 vi.mock('../shared/ui', () => ({
@@ -39,6 +40,7 @@ vi.mock('../context/GameContext.jsx', () => ({
 
 vi.mock('../services/api', () => ({
   fetchExplanation: (...args) => fetchExplanationMock(...args),
+  submitExplanationFeedback: (...args) => submitExplanationFeedbackMock(...args),
   getTaxonDetails: vi.fn(async () => null),
 }));
 
@@ -151,6 +153,14 @@ describe('RoundSummaryModal', () => {
 
     expect(screen.getByText('Grand Cormoran — iNaturalist')).toBeInTheDocument();
     expect(screen.queryByText('Grand Cormoran — GBIF')).not.toBeInTheDocument();
+
+    // Feedback 👍 button submits once and locks
+    const upBtn = screen.getByRole('button', { name: /Conseil utile/i });
+    fireEvent.click(upBtn);
+    expect(submitExplanationFeedbackMock).toHaveBeenCalledWith(
+      expect.objectContaining({ correctId: 1, wrongId: 2, mediaType: 'photo', vote: 'up' })
+    );
+    expect(upBtn).toBeDisabled();
   });
 
   it('shows the generic hint badge when the brief request fails', async () => {
