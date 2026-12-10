@@ -17,13 +17,13 @@
     left: 0.5rem;
     right: 0.5rem;
     z-index: 100;
-    background: rgba(20, 25, 20, 0.92);
+    background: var(--topbar-bg);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--border-color);
     border-radius: 16px;
     padding: 0.75rem 1rem;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-2);
   }
   
   .mobile-header-content {
@@ -81,8 +81,8 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.3rem 0.5rem;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--tint-subtle);
+    border: 1px solid var(--border-color);
     border-radius: 999px;
   }
   
@@ -124,8 +124,8 @@
     min-width: 44px;
     min-height: 44px;
     padding: 0;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: var(--tint-subtle);
+    border: 1px solid var(--border-strong);
     border-radius: 12px;
     color: var(--text-color);
     font-size: 1.75rem;

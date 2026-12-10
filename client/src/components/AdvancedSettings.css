@@ -1,14 +1,14 @@
 .advanced-settings {
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border-color);
   border-radius: 14px;
-  background: linear-gradient(145deg, rgba(10, 14, 8, 0.9), rgba(25, 33, 19, 0.86));
+  background: var(--popover-bg);
   overflow: hidden;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--shadow-2);
 }
 
 .advanced-settings:focus-within {
-  border-color: rgba(221, 161, 94, 0.5);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36), 0 0 0 2px rgba(221, 161, 94, 0.14);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  box-shadow: var(--shadow-2), 0 0 0 2px rgba(var(--accent-rgb), 0.16);
 }
 
 .advanced-toggle {
@@ -32,7 +32,7 @@
 }
 
 .advanced-toggle:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--tint-subtle);
 }
 
 .advanced-toggle-label {
@@ -45,13 +45,13 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.7rem;
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--text-color);
   font-weight: 700;
   letter-spacing: 0.04em;
   padding: 0.2rem 0.42rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--border-strong);
+  background: var(--tint-inset);
 }
 
 .advanced-toggle-summary-media {
@@ -79,7 +79,7 @@
   flex-direction: column;
   gap: 0.55rem;
   padding: 0.68rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border-color);
   animation: adv-slide-in 0.18s ease;
 }
 
@@ -120,9 +120,9 @@
   flex-direction: column;
   gap: 0.42rem;
   padding: 0.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--tint-inset);
 }
 
 .adv-group-questions {
@@ -139,15 +139,15 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: rgba(221, 161, 94, 0.95);
+  color: var(--accent-color);
 }
 
 .adv-slide-switch {
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  background: rgba(0, 0, 0, 0.32);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--tint-inset-strong);
+  border: 1px solid var(--border-color);
   border-radius: 999px;
   padding: 0.2rem;
   min-height: 44px;
@@ -160,8 +160,8 @@
   width: calc(50% - 2px);
   height: calc(100% - 4px);
   border-radius: 999px;
-  background: linear-gradient(120deg, rgba(221, 161, 94, 0.9), rgba(130, 166, 76, 0.88));
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+  background: linear-gradient(120deg, var(--accent-color), var(--primary-color));
+  box-shadow: var(--shadow-1);
   transition: transform 0.2s ease;
 }
 
@@ -175,7 +175,7 @@
   min-height: 40px;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--text-color-muted);
   font-size: 0.83rem;
   font-weight: 700;
   border-radius: 999px;
@@ -202,11 +202,11 @@
 }
 
 .adv-slide-option:focus-within {
-  box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb, 238, 187, 77), 0.42);
+  box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb), 0.42);
 }
 
 .adv-slide-option.active {
-  color: #1a2410;
+  color: var(--text-on-accent);
 }
 
 .adv-slide-option .media-icon {
@@ -222,7 +222,7 @@
 
 .adv-pill-option {
   position: relative;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--tint-subtle);
   color: var(--text-color-muted);
   border-radius: 999px;
   min-height: 34px;
@@ -233,7 +233,7 @@
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--border-color);
   transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
   user-select: none;
 }
@@ -247,16 +247,16 @@
 
 .adv-pill-option:hover,
 .adv-pill-option:focus-within {
-  border-color: var(--accent-color, #dda15e);
+  border-color: var(--accent-color);
   color: var(--text-color);
-  background: rgba(221, 161, 94, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 
 .adv-pill-option.active {
-  border-color: var(--accent-color, #dda15e);
+  border-color: var(--accent-color);
   color: var(--text-color);
-  background: rgba(221, 161, 94, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb, 238, 187, 77), 0.34);
+  background: rgba(var(--accent-rgb), 0.18);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.34);
 }
 
 .adv-scientific-toggle {
@@ -265,17 +265,17 @@
   width: 100%;
   align-items: center;
   gap: 0.48rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--border-color);
   border-radius: 10px;
   min-height: 44px;
   padding: 0.5rem 0.6rem;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--tint-subtle);
   cursor: pointer;
 }
 
 .adv-scientific-toggle:focus-within {
-  border-color: rgba(var(--accent-rgb, 238, 187, 77), 0.75);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 238, 187, 77), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.75);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
 }
 
 .adv-scientific-toggle input {
@@ -289,8 +289,8 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
-  background: rgba(0, 0, 0, 0.35);
+  border: 1.5px solid var(--border-strong);
+  background: var(--tint-inset);
   flex-shrink: 0;
 }
 
@@ -307,20 +307,20 @@
   font-size: 0.66rem;
   font-weight: 800;
   letter-spacing: 0.05em;
-  color: #1a2410;
-  background: rgba(221, 161, 94, 0.95);
-  border: 1px solid rgba(221, 161, 94, 0.6);
+  color: var(--text-on-accent);
+  background: var(--accent-color);
+  border: 1px solid rgba(var(--accent-rgb), 0.6);
 }
 
 .adv-scientific-toggle.active {
-  border-color: var(--accent-color, #dda15e);
-  background: linear-gradient(120deg, rgba(221, 161, 94, 0.2), rgba(96, 108, 56, 0.34));
+  border-color: var(--accent-color);
+  background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.18), rgba(var(--primary-color-rgb), 0.22));
 }
 
 .adv-scientific-toggle.active .adv-scientific-box {
-  border-color: var(--accent-color, #dda15e);
-  background: var(--accent-color, #dda15e);
-  box-shadow: inset 0 0 0 2px rgba(26, 36, 16, 0.72);
+  border-color: var(--accent-color);
+  background: var(--accent-color);
+  box-shadow: inset 0 0 0 2px var(--surface-color);
 }
 
 @media (max-width: 580px) {

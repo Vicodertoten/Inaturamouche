@@ -30,14 +30,14 @@
 }
 
 .auth-modal-alert--error {
-  background: rgba(231, 76, 60, 0.14);
-  border: 1px solid rgba(231, 76, 60, 0.4);
-  color: #ffb4ab;
+  background: rgba(var(--error-rgb), 0.12);
+  border: 1px solid rgba(var(--error-rgb), 0.4);
+  color: var(--error-color);
 }
 
 .auth-modal-alert--info {
-  background: rgba(139, 195, 74, 0.12);
-  border: 1px solid rgba(139, 195, 74, 0.35);
+  background: rgba(var(--success-rgb), 0.12);
+  border: 1px solid rgba(var(--success-rgb), 0.35);
   color: var(--text-color);
 }
 
@@ -49,8 +49,8 @@
   width: 100%;
   padding: 0.72rem 1rem;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
   color: #1f2421;
   font-weight: 600;
   font-size: 0.94rem;
@@ -60,7 +60,7 @@
 
 .auth-google-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-1);
 }
 
 .auth-google-btn:disabled {
@@ -83,7 +83,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--border-color);
 }
 
 .auth-form {
@@ -103,8 +103,8 @@
   box-sizing: border-box;
   padding: 0.7rem 0.85rem;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
   color: var(--text-color);
   font-size: 0.95rem;
 }

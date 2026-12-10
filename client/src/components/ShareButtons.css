@@ -16,7 +16,7 @@
   gap: 0.5rem;
   border-radius: 14px;
   font-weight: 700;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--border-color);
   transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -31,14 +31,14 @@
   min-height: 3.25rem;
   padding: 0.85rem 1rem;
   font-size: 0.98rem;
-  background: linear-gradient(135deg, rgba(111, 159, 67, 0.95), rgba(72, 117, 46, 0.92));
+  background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
   color: #fff;
-  box-shadow: 0 12px 28px rgba(72, 117, 46, 0.28);
+  box-shadow: 0 12px 28px rgba(var(--primary-color-rgb), 0.28);
 }
 
 .btn--share-primary:hover {
   transform: translateY(-1px);
-  background: linear-gradient(135deg, rgba(125, 172, 78, 1), rgba(79, 126, 49, 0.98));
+  filter: brightness(1.06);
 }
 
 .btn--share-primary.is-loading,
@@ -53,15 +53,15 @@
   min-height: 2.5rem;
   padding: 0.55rem 0.9rem;
   font-size: 0.86rem;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.9);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: var(--tint-subtle);
+  color: var(--text-color);
+  border-color: var(--border-color);
 }
 
 .btn--challenge:hover {
   transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(246, 214, 138, 0.45);
+  background: var(--tint-hover);
+  border-color: rgba(var(--accent-rgb), 0.45);
 }
 
 .share-sheet {
@@ -104,9 +104,9 @@
   padding: 0.9rem 1rem;
   border-radius: 18px;
   background:
-    radial-gradient(circle at top right, rgba(246, 214, 138, 0.18), transparent 42%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.025));
-  border: 1px solid rgba(255, 255, 255, 0.08);
+    radial-gradient(circle at top right, rgba(var(--accent-rgb), 0.16), transparent 42%),
+    var(--surface-2);
+  border: 1px solid var(--border-color);
   margin-bottom: 1rem;
   text-align: left;
 }
@@ -142,9 +142,9 @@
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--text-color-muted, #d6d6d6);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-color-muted);
+  background: var(--tint-subtle);
+  border: 1px solid var(--border-color);
 }
 
 .share-sheet__highlight {
@@ -166,8 +166,8 @@
   text-align: left;
   padding: 0.95rem 1rem;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border-color);
+  background: var(--tint-subtle);
   color: var(--text-color);
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
@@ -175,7 +175,7 @@
 
 .share-sheet__action:hover,
 .share-sheet__action:focus-visible {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--tint-hover);
   border-color: rgba(var(--accent-rgb), 0.34);
   transform: translateY(-1px);
 }

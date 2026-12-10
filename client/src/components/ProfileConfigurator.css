@@ -28,16 +28,16 @@
   
   background: linear-gradient(
     135deg,
-    rgba(var(--accent-rgb, 238, 187, 77), 0.1) 0%,
+    rgba(var(--accent-rgb), 0.1) 0%,
     transparent 60%
   );
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .configurator-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--text-color, #f1f5e9);
+  color: var(--text-color);
   text-align: center;
   margin-bottom: var(--space-4);
 }
@@ -48,9 +48,9 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3);
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--tint-inset);
   border-radius: var(--radius, 12px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-color);
 }
 
 .preview-avatar-ring {
@@ -128,8 +128,8 @@
   display: flex;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-4);
-  background: rgba(0, 0, 0, 0.2);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--tint-inset);
+  border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
 }
 
@@ -143,19 +143,19 @@
   background: transparent;
   border: none;
   border-radius: var(--radius, 12px);
-  color: var(--text-color-muted, #c4c9bf);
+  color: var(--text-color-muted);
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .configurator-tab:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-color, #f1f5e9);
+  background: var(--tint-subtle);
+  color: var(--text-color);
 }
 
 .configurator-tab.active {
-  background: var(--accent-color, #eebb4d);
-  color: var(--surface-color, #1a2617);
+  background: var(--accent-color);
+  color: var(--text-on-accent);
 }
 
 .tab-icon {
@@ -224,17 +224,17 @@
   width: 100%;
   padding: var(--space-3);
   border-radius: var(--radius, 12px);
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.3);
-  color: var(--text-color, #f1f5e9);
+  border: 2px solid var(--border-color);
+  background: var(--tint-inset);
+  color: var(--text-color);
   font-size: 1rem;
   transition: all 0.2s;
 }
 
 .config-input:focus {
   outline: none;
-  border-color: var(--accent-color, #eebb4d);
-  background: rgba(0, 0, 0, 0.4);
+  border-color: var(--accent-color);
+  background: var(--surface-elevated);
 }
 
 .config-input::placeholder {
@@ -476,8 +476,8 @@
   display: flex;
   gap: var(--space-2);
   padding: var(--space-4);
-  background: rgba(0, 0, 0, 0.2);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--tint-inset);
+  border-top: 1px solid var(--border-color);
   flex-shrink: 0;
 }
 
@@ -493,12 +493,12 @@
 }
 
 .configurator-btn-primary {
-  background: var(--accent-color, #eebb4d);
-  color: var(--surface-color, #1a2617);
+  background: var(--accent-color);
+  color: var(--text-on-accent);
 }
 
 .configurator-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.1);
+  filter: brightness(1.08);
   transform: translateY(-1px);
 }
 
@@ -508,9 +508,9 @@
 }
 
 .configurator-btn-secondary {
-  background: var(--surface-2, #263321);
-  color: var(--text-color, #f1f5e9);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--surface-2);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
 }
 
 .configurator-btn-secondary:hover {

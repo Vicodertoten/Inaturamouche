@@ -46,8 +46,8 @@
 }
 
 .onboarding-skip:hover {
-  color: var(--text-color, #f1f5e9);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-color);
+  background: var(--tint-hover);
 }
 
 /* ── Logo (step 0) ── */
@@ -56,9 +56,10 @@
 }
 
 .onboarding-logo {
-  max-width: 220px;
-  height: auto;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.3));
+  display: inline-flex;
+  justify-content: center;
+  transform: scale(1.25);
+  transform-origin: center;
 }
 
 /* ── Step content ── */
@@ -233,8 +234,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--accent-color, #eebb4d);
-  color: var(--bg-color, #1a2015);
+  background: var(--accent-color);
+  color: var(--text-on-accent);
   display: flex;
   align-items: center;
   justify-content: center;

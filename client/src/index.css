@@ -1,4 +1,4 @@
-/* --- VARIABLES DE COULEURS GLOBALES --- */
+/* --- GLOBAL DESIGN SYSTEM TOKENS (Dark Forest & Light Field Notebook) --- */
 
 /* === Import Global Styles === */
 @import './styles/responsive-all.css';
@@ -39,57 +39,77 @@
   src: url('/fonts/poppins-700.woff2') format('woff2');
 }
 
-:root{
+:root,
+[data-theme='dark'] {
   /* --- TYPOGRAPHY --- */
-  --font-family-main: 'Poppins', system-ui, Avenir, Helvetica, Arial, sans-serif;
-  /* scale (xxl -> xs) */
-  --type-xxl: 2.2rem; /* h1 */
-  --type-xl: 1.6rem; /* h2 */
-  --type-lg: 1.25rem; /* h3 / large body */
-  --type-md: 1rem; /* default body */
-  --type-sm: 0.875rem; /* small */
-  --type-xs: 0.75rem; /* extra small */
-  --type-body: var(--type-md);
-  /* leading / line-heights */
-  --leading-tight: 1.1;
-  --leading-snug: 1.25;
-  --leading-normal: 1.4;
-  --leading-relaxed: 1.6;
+  --font-family-main: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
 
-  /* --- PALETTE (Raffinée & Organique) --- */
-  --bg-color: #1a2015;        /* Plus profond, moins "gris" */
-  --surface-color: #263321;   /* Vert mousse sombre */
-  --surface-2: #34422d;       /* Pour les hovers et cartes */
-  --surface-highlight: #45523e; /* Nouvelle variable pour remplacer le bleu */
-  
-  --primary-color: #7b8c48;   /* Olive plus vivante */
-  --primary-dark: #606c38;
-  
-  --accent-color: #eebb4d;    /* Or plus doux */
+  /* Scale (xxl -> xs) */
+  --type-xxl: 2.2rem;
+  --type-xl: 1.6rem;
+  --type-lg: 1.25rem;
+  --type-md: 1rem;
+  --type-sm: 0.875rem;
+  --type-xs: 0.75rem;
+  --type-body: var(--type-md);
+
+  /* Leading */
+  --leading-tight: 1.12;
+  --leading-snug: 1.28;
+  --leading-normal: 1.45;
+  --leading-relaxed: 1.62;
+
+  /* --- PALETTE — FORÊT SOMBRE RAFFINÉE --- */
+  --bg-color: #171d13;
+  --surface-color: #222e1d;
+  --surface-2: #2d3b27;
+  --surface-3: #1b2417;
+  --surface-elevated: #35452e;
+  --surface-highlight: #415239;
+
+  --primary-color: #7b8c48;
+  --primary-dark: #5f6e35;
+  --primary-color-rgb: 123, 140, 72;
+
+  --accent-color: #eebb4d;
   --accent-strong: #ffb86b;
-  --accent-glow: rgba(238, 187, 77, 0.4);
-  
+  --accent-rgb: 238, 187, 77;
+  --accent-glow: rgba(238, 187, 77, 0.36);
+  --accent-color-transparent: rgba(var(--accent-rgb), 0.18);
+
   --success-color: #4caf6a;
-  --error-color: #e05550;     /* Improved contrast for accessibility */
   --success-rgb: 76, 175, 106;
+  --error-color: #e05550;
   --error-rgb: 224, 85, 80;
 
-  --text-color: #f1f5e9;      /* Blanc cassé (coquille d'oeuf) plus doux pour les yeux */
-  --text-color-muted: #c4c9bf; /* Improved contrast ratio ~5:1 for WCAG AA */
+  --text-color: #f2f5ea;
+  --text-color-muted: #c2c9bc;
   --text-primary: var(--text-color);
   --text-secondary: var(--text-color-muted);
   --text-muted: var(--text-color-muted);
   --text-color-light: var(--text-color);
-  --border-color: rgba(255,255,255,0.08);
+  --text-on-primary: #131a10;
+  --text-on-accent: #1a150b;
 
-  /* RGB helpers */
-  --primary-color-rgb: 123, 140, 72;
-  --accent-rgb: 238, 187, 77;
-  --accent-color-transparent: rgba(var(--accent-rgb), 0.18);
+  /* Borders & semantic tints (adapt cleanly across dark & light) */
+  --border-color: rgba(242, 245, 234, 0.11);
+  --border-strong: rgba(242, 245, 234, 0.22);
+  --tint-subtle: rgba(255, 255, 255, 0.045);
+  --tint-hover: rgba(255, 255, 255, 0.09);
+  --tint-inset: rgba(0, 0, 0, 0.24);
+  --tint-inset-strong: rgba(0, 0, 0, 0.36);
+  --topbar-bg: rgba(23, 29, 19, 0.84);
+  --popover-bg: rgba(29, 39, 25, 0.96);
+  --backdrop-color: rgba(0, 0, 0, 0.62);
+  --skeleton-base: rgba(255, 255, 255, 0.06);
+  --skeleton-shine: rgba(255, 255, 255, 0.14);
+  --brand-rim: #f4efd8;
+  --brand-wordmark: #f4efd8;
+  --brand-dot: #eebb4d;
 
-  /* Surfaces aliases */
+  /* Surface aliases */
   --surface: var(--surface-color);
-  --surface-3: #1f2a1b;
   --surface-accent: rgba(var(--accent-rgb), 0.1);
   --card-bg: var(--surface-color);
 
@@ -103,7 +123,7 @@
 
   /* --- RADIUS --- */
   --radius-1: 4px;
-  --radius-small: 6px;
+  --radius-small: 8px;
   --radius: 12px;
   --radius-medium: var(--radius);
   --radius-large: 16px;
@@ -112,9 +132,9 @@
 
   /* --- ELEVATION / SHADOWS --- */
   --shadow: var(--shadow-1);
-  --shadow-1: 0 4px 12px rgba(0,0,0,0.25);
-  --shadow-2: 0 10px 30px rgba(0,0,0,0.32);
-  --shadow-3: 0 20px 50px rgba(0,0,0,0.45);
+  --shadow-1: 0 4px 12px rgba(0, 0, 0, 0.28);
+  --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.36);
+  --shadow-3: 0 20px 50px rgba(0, 0, 0, 0.48);
 
   /* --- MOTION / TRANSITIONS --- */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -123,10 +143,10 @@
   --duration-normal: 250ms;
   --duration-slow: 400ms;
 
-  /* Button aliases used in legacy components */
+  /* Button aliases */
   --button-secondary-bg: rgba(255, 255, 255, 0.08);
   --button-secondary-text: var(--text-color);
-  --button-secondary-hover-bg: rgba(255, 255, 255, 0.14);
+  --button-secondary-hover-bg: rgba(255, 255, 255, 0.15);
   --button-secondary-hover-text: var(--text-color);
 
   /* Z-INDEX LAYERS */
@@ -135,7 +155,7 @@
   --z-tooltip: 500;
   --z-modal: 1000;
   --z-toast: 1200;
-  --z-offline-indicator: 1300;  /* Higher than toast for critical network status */
+  --z-offline-indicator: 1300;
 
   /* --- BREAKPOINTS --- */
   --bp-xs: 480px;
@@ -145,17 +165,17 @@
   --bp-xl: 1400px;
 
   /* --- MASTERY / ACCENT COLORS --- */
-  --mastery-0: #555;
-  --mastery-1-start: #CD7F32;
-  --mastery-1-end: #E8A35D;
-  --mastery-2-start: #C0C0C0;
-  --mastery-2-end: #E8E8E8;
-  --mastery-3-start: #FFD700;
-  --mastery-3-end: #FFF44F;
-  --mastery-4-start: #b9f2ff;
-  --mastery-4-end: #E0F7FF;
+  --mastery-0: #5c6558;
+  --mastery-1-start: #cd7f32;
+  --mastery-1-end: #e8a35d;
+  --mastery-2-start: #c0c0c0;
+  --mastery-2-end: #e8e8e8;
+  --mastery-3-start: #ffd700;
+  --mastery-3-end: #fff44f;
+  --mastery-4-start: #93e4fb;
+  --mastery-4-end: #e0f7ff;
 
-  --accent-blue: #5b9bd5; /* Keep for legacy or specific water elements, but use sparingly */
+  --accent-blue: #5b9bd5;
 
   /* --- RARITY COLORS --- */
   --rarity-legendary: #f29f3d;
@@ -170,14 +190,97 @@
   /* Misc */
   --full-height: 100dvh;
   --nav-height-mobile: 70px;
+  --topbar-height: 60px;
 }
 
-*, *::before, *::after {
+/* --- PALETTE — CARNET DE TERRAIN (THÈME CLAIR) --- */
+[data-theme='light'] {
+  --bg-color: #f6f2e8;
+  --surface-color: #fffdf8;
+  --surface-2: #efe9dc;
+  --surface-3: #e4ddcd;
+  --surface-elevated: #ffffff;
+  --surface-highlight: #e1d8c5;
+
+  --primary-color: #3f6638;
+  --primary-dark: #2f4f29;
+  --primary-color-rgb: 63, 102, 56;
+
+  --accent-color: #9c6510;
+  --accent-strong: #b87614;
+  --accent-rgb: 156, 101, 16;
+  --accent-glow: rgba(156, 101, 16, 0.24);
+  --accent-color-transparent: rgba(var(--accent-rgb), 0.14);
+
+  --success-color: #237841;
+  --success-rgb: 35, 120, 65;
+  --error-color: #c43833;
+  --error-rgb: 196, 56, 51;
+
+  --text-color: #1c2519;
+  --text-color-muted: #4b5946;
+  --text-primary: var(--text-color);
+  --text-secondary: var(--text-color-muted);
+  --text-muted: var(--text-color-muted);
+  --text-color-light: var(--text-color);
+  --text-on-primary: #fffdf8;
+  --text-on-accent: #fffdf8;
+
+  --border-color: rgba(28, 37, 25, 0.14);
+  --border-strong: rgba(28, 37, 25, 0.26);
+  --tint-subtle: rgba(28, 37, 25, 0.04);
+  --tint-hover: rgba(28, 37, 25, 0.085);
+  --tint-inset: rgba(28, 37, 25, 0.055);
+  --tint-inset-strong: rgba(28, 37, 25, 0.1);
+  --topbar-bg: rgba(246, 242, 232, 0.9);
+  --popover-bg: rgba(255, 253, 248, 0.98);
+  --backdrop-color: rgba(22, 30, 19, 0.44);
+  --skeleton-base: rgba(28, 37, 25, 0.07);
+  --skeleton-shine: rgba(28, 37, 25, 0.15);
+  --brand-rim: #2a3e23;
+  --brand-wordmark: #1f311a;
+  --brand-dot: #c47e18;
+
+  --surface: var(--surface-color);
+  --surface-accent: rgba(var(--accent-rgb), 0.1);
+  --card-bg: var(--surface-color);
+
+  --shadow: var(--shadow-1);
+  --shadow-1: 0 3px 12px rgba(28, 37, 25, 0.08);
+  --shadow-2: 0 10px 28px rgba(28, 37, 25, 0.12);
+  --shadow-3: 0 18px 44px rgba(28, 37, 25, 0.18);
+
+  --button-secondary-bg: rgba(28, 37, 25, 0.06);
+  --button-secondary-text: var(--text-color);
+  --button-secondary-hover-bg: rgba(28, 37, 25, 0.12);
+  --button-secondary-hover-text: var(--text-color);
+
+  --mastery-0: #9da498;
+  --mastery-2-start: #8f969c;
+  --mastery-2-end: #b7bec4;
+  --mastery-3-start: #c89412;
+  --mastery-3-end: #e5b73b;
+  --mastery-4-start: #2292b8;
+  --mastery-4-end: #5dc3e0;
+
+  --accent-blue: #2563a6;
+  --rarity-legendary: #c77212;
+  --rarity-epic: #6c3ec7;
+  --rarity-rare: #1f74c9;
+  --rarity-uncommon: #2f8545;
+  --rarity-common: #68736a;
+  --color-streak: #cc6f00;
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-/* --- STYLE DE BASE --- */
-html, body {
+/* --- BASE STYLES --- */
+html,
+body {
   margin: 0;
   padding: 0;
   min-height: var(--full-height);
@@ -190,28 +293,31 @@ html, body {
   background-color: var(--bg-color);
   color: var(--text-color);
   overflow-x: clip;
-} 
-
-body {
-  padding-top: var(--space-2);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 #root {
   width: 100%;
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-weight: 600;
   color: var(--text-color);
 }
 
 h1 {
+  font-family: var(--font-family-serif);
   font-size: var(--type-xxl);
   font-weight: 700;
   line-height: var(--leading-tight);
   color: var(--text-color);
   text-align: center;
-} 
+}
 
 h2 {
   font-size: var(--type-xl);
@@ -228,17 +334,32 @@ h3 {
   color: var(--text-color);
 }
 
+/* Botanical editorial serif for scientific binomials */
+em,
+.scientific-name,
+.answer-scientific-name,
+.choice-secondary,
+.card-scientific-name,
+.similar-scientific-name,
+.shared-species-sci,
+.species-sci {
+  font-family: var(--font-family-serif);
+  font-style: italic;
+}
 
 button {
   font-family: var(--font-family-main);
 }
+
 :focus-visible {
   outline: 2px solid var(--accent-color);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }

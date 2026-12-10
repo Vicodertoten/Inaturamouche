@@ -10,8 +10,8 @@
   width: 100%;
   overflow: hidden;
   background:
-    radial-gradient(circle at top right, rgba(246, 214, 138, 0.1), transparent 34%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02));
+    radial-gradient(circle at top right, rgba(var(--accent-rgb), 0.1), transparent 34%),
+    var(--surface-color);
 }
 
 .shared-results-hero {
@@ -54,21 +54,21 @@
   text-align: left;
   padding: 1rem;
   border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--tint-subtle);
+  border: 1px solid var(--border-color);
 }
 
 .shared-results-stat--primary {
   background:
-    radial-gradient(circle at top right, rgba(246, 214, 138, 0.16), transparent 44%),
-    rgba(111, 159, 67, 0.14);
+    radial-gradient(circle at top right, rgba(var(--accent-rgb), 0.14), transparent 44%),
+    rgba(var(--primary-color-rgb), 0.12);
 }
 
 .shared-results-stat .stat-value {
   display: block;
   font-size: 1.85rem;
   font-weight: 800;
-  color: var(--text-primary, #fff);
+  color: var(--text-color);
 }
 
 .shared-results-stat .stat-label {
@@ -89,9 +89,9 @@
   font-size: 0.82rem;
   padding: 0.38rem 0.78rem;
   border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-secondary, #ccc);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--tint-subtle);
+  color: var(--text-color-muted);
+  border: 1px solid var(--border-color);
 }
 
 .shared-results-section {
@@ -129,16 +129,16 @@
   gap: 0.45rem;
   padding: 0.95rem;
   border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--tint-subtle);
+  border: 1px solid var(--border-color);
 }
 
 .shared-results-species-card.is-correct {
-  background: rgba(111, 159, 67, 0.12);
+  background: rgba(var(--success-rgb), 0.1);
 }
 
 .shared-results-species-card.is-wrong {
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--tint-subtle);
 }
 
 .shared-results-species-pill {
@@ -151,19 +151,19 @@
 }
 
 .shared-results-species-pill.is-correct {
-  background: rgba(111, 159, 67, 0.22);
-  color: #dff3cf;
+  background: rgba(var(--success-rgb), 0.16);
+  color: var(--success-color);
 }
 
 .shared-results-species-pill.is-wrong {
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--tint-hover);
   color: var(--text-color-muted);
 }
 
 .shared-results-species-name {
   font-size: 1rem;
   font-weight: 700;
-  color: var(--text-primary, #fff);
+  color: var(--text-color);
 }
 
 .shared-results-species-sci {
@@ -198,15 +198,15 @@
   gap: 0.5rem;
   padding: 0.55rem 0;
   font-size: 0.9rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .shared-results-species.correct .species-name {
-  color: var(--success-color, #4caf6a);
+  color: var(--success-color);
 }
 
 .shared-results-species.wrong .species-name {
-  color: var(--text-muted, #888);
+  color: var(--text-color-muted);
 }
 
 .species-sci {
@@ -220,9 +220,9 @@
   padding: 1.15rem;
   border-radius: 1.15rem;
   background:
-    radial-gradient(circle at top right, rgba(246, 214, 138, 0.14), transparent 44%),
-    rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+    radial-gradient(circle at top right, rgba(var(--accent-rgb), 0.12), transparent 44%),
+    var(--surface-2);
+  border: 1px solid var(--border-color);
 }
 
 .shared-results-cta-title {

@@ -28,10 +28,10 @@
   align-items: center;
   gap: var(--space-3, 0.75rem);
   padding: var(--space-4, 1rem) var(--space-5, 1.5rem);
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-color) 55%, var(--accent-color) 100%);
   border-radius: var(--radius-large, 16px);
-  box-shadow: 
-    0 8px 32px rgba(102, 126, 234, 0.5),
+  box-shadow:
+    var(--shadow-3),
     0 0 0 2px rgba(255, 255, 255, 0.2);
   position: relative;
   overflow: hidden;

@@ -48,12 +48,26 @@
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 
-    <meta name="theme-color" content="#283618" />
+    <meta name="theme-color" content="#171d13" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="iNaturaQuizz" />
+    <!-- Anti-FOUC theme bootstrap (runs synchronously before first paint) -->
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('inaturaquizz_theme_v1') || 'dark';
+          var isLight = pref === 'light' || (pref === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+          var theme = isLight ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isLight ? '#f6f2e8' : '#171d13');
+        } catch (e) {}
+      })();
+    </script>
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
     {

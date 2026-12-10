@@ -16,9 +16,9 @@
   padding: 0.75rem 1.15rem;
   border: 1px solid var(--border-color);
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02));
+  background: var(--topbar-bg);
   backdrop-filter: blur(10px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-1);
   margin: 0 auto;
 }
 
@@ -58,14 +58,14 @@
   padding: 0.5rem 0.95rem;
   border-radius: 999px;
   border: 1px solid var(--border-color);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--tint-subtle);
   color: var(--text-color);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-1);
 }
 
 .question-pill {
   border-color: var(--primary-color);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-1);
 }
 
 .lives-pill {
@@ -128,15 +128,15 @@
   gap: 0.4rem;
   padding: 0.5rem 0.95rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--tint-subtle);
+  border: 1px solid var(--border-color);
   cursor: pointer;
 }
 
 .xp-chip-level {
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--text-color-muted, #aaa);
+  color: var(--text-color-muted);
   white-space: nowrap;
 }
 
@@ -144,7 +144,7 @@
   width: 32px;
   height: 4px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-3);
   overflow: hidden;
 }
 
@@ -178,7 +178,7 @@
   padding: 0.5rem 1rem;
   border-radius: 12px;
   border: 1px solid var(--border-color);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--tint-subtle);
   color: var(--text-color);
   font-weight: 600;
   font-size: 0.95rem;
@@ -187,7 +187,7 @@
 }
 
 .action-button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--tint-hover);
   border-color: var(--primary-color);
 }
 

@@ -1,20 +1,17 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import PreferencesMenu from './PreferencesMenu';
 import ToastContainer from './ToastContainer';
 import BottomNavigationBar from './BottomNavigationBar';
 import { CollectionIcon, ProfileIcon as SharedProfileIcon } from './NavigationIcons';
+import BrandLogo from './BrandLogo';
 import Footer from './Footer';
-import titleImage from '../assets/inaturaquizz-title.webp';
-import logoImage from '../assets/inaturaquizz-logo.webp';
 import { useGameData } from '../context/GameContext';
 import { useUser } from '../context/UserContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePageMeta } from '../hooks/usePageMeta';
 
-// Use shared icons for consistent desktop/mobile appearance
-const MOBILE_BREAKPOINT_QUERY = '(max-width: 768px)';
 const ReportModal = lazy(() => import('./ReportModal'));
 const AchievementModal = lazy(() => import('./AchievementModal'));
 const AuthModal = lazy(() => import('./AuthModal'));
@@ -30,10 +27,6 @@ const AppLayout = () => {
   const [isReportVisible, setIsReportVisible] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isQuitConfirmOpen, setIsQuitConfirmOpen] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches;
-  });
 
   const handleTitleClick = useCallback(() => {
     if (isGameActive && !isGameOver && location.pathname === '/play') {
@@ -51,13 +44,6 @@ const AppLayout = () => {
     resetToLobby(true);
     navigate('/');
   }, [navigate, resetToLobby]);
-
-  const handleTitleKeyDown = useCallback((event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      handleTitleClick();
-    }
-  }, [handleTitleClick]);
 
   const showReport = useCallback(() => setIsReportVisible(true), []);
   const closeReport = useCallback(() => setIsReportVisible(false), []);
@@ -181,19 +167,6 @@ const AppLayout = () => {
     language,
   });
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mediaQuery = window.matchMedia(MOBILE_BREAKPOINT_QUERY);
-    const handleChange = (event) => setIsMobileViewport(event.matches);
-    setIsMobileViewport(mediaQuery.matches);
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleChange);
-      return () => mediaQuery.removeEventListener('change', handleChange);
-    }
-    mediaQuery.addListener(handleChange);
-    return () => mediaQuery.removeListener(handleChange);
-  }, []);
-
   return (
     <div className={`App${isPlayRoute ? ' App--playing' : ''}`}>
       <a href="#main-content" className="skip-to-main">
@@ -235,41 +208,56 @@ const AppLayout = () => {
         </Suspense>
       )}
       <ToastContainer />
-      {/* Desktop Navigation (Top Right) - Hidden on Mobile */}
-      <nav className="main-nav desktop-nav tutorial-main-nav" aria-label={t('nav.main_label', {}, 'Navigation principale')}>
-        <div className="main-nav-items">
-          <button
-            className={`nav-pill nav-elevated tutorial-nav-collection${location.pathname === '/collection' ? ' nav-pill--active' : ''}`}
-            onClick={() => navigate('/collection')}
-            aria-label={t('nav.collection_label')}
-            aria-current={location.pathname === '/collection' ? 'page' : undefined}
-            title={t('nav.collection_label')}
-            type="button"
-          >
-            <CollectionIcon />
-            <span className="nav-pill-label">{t('nav.collection', {}, 'Collection')}</span>
-          </button>
-          <button
-            className={`profile-button nav-pill nav-elevated tutorial-nav-profile${location.pathname === '/profile' ? ' nav-pill--active' : ''}`}
-            onClick={showProfile}
-            aria-label={
-              isAuthenticated
-                ? `${t('nav.profile_label')} (${t('account.status_synced', {}, 'Synchronisé')})`
-                : t('nav.profile_label')
-            }
-            aria-current={location.pathname === '/profile' ? 'page' : undefined}
-            title={t('nav.profile_label')}
-            type="button"
-          >
-            <SharedProfileIcon />
-            <span className="nav-pill-label">{t('nav.profile', {}, 'Profil')}</span>
-            {isAuthenticated && <span className="nav-sync-dot" aria-hidden="true" />}
-          </button>
-          <PreferencesMenu />
-        </div>
-      </nav>
 
-      {/* Preferences Menu - Shared between desktop and mobile */}
+      {/* Unified Sticky Translucent Topbar (zero content overlap on scroll) */}
+      <header className="app-topbar">
+        <div className="app-topbar__inner">
+          <button
+            type="button"
+            className="app-topbar__brand"
+            onClick={handleTitleClick}
+            title={t('nav.title_tooltip')}
+            aria-label={t('nav.title_alt', {}, 'iNaturaQuizz — Accueil')}
+          >
+            <BrandLogo />
+          </button>
+
+          <nav className="main-nav desktop-nav tutorial-main-nav" aria-label={t('nav.main_label', {}, 'Navigation principale')}>
+            <div className="main-nav-items">
+              <button
+                className={`nav-pill nav-elevated tutorial-nav-collection${location.pathname === '/collection' ? ' nav-pill--active' : ''}`}
+                onClick={() => navigate('/collection')}
+                aria-label={t('nav.collection_label')}
+                aria-current={location.pathname === '/collection' ? 'page' : undefined}
+                title={t('nav.collection_label')}
+                type="button"
+              >
+                <CollectionIcon />
+                <span className="nav-pill-label">{t('nav.collection', {}, 'Collection')}</span>
+              </button>
+              <button
+                className={`profile-button nav-pill nav-elevated tutorial-nav-profile${location.pathname === '/profile' ? ' nav-pill--active' : ''}`}
+                onClick={showProfile}
+                aria-label={
+                  isAuthenticated
+                    ? `${t('nav.profile_label')} (${t('account.status_synced', {}, 'Synchronisé')})`
+                    : t('nav.profile_label')
+                }
+                aria-current={location.pathname === '/profile' ? 'page' : undefined}
+                title={t('nav.profile_label')}
+                type="button"
+              >
+                <SharedProfileIcon />
+                <span className="nav-pill-label">{t('nav.profile', {}, 'Profil')}</span>
+                {isAuthenticated && <span className="nav-sync-dot" aria-hidden="true" />}
+              </button>
+              <PreferencesMenu />
+            </div>
+          </nav>
+        </div>
+      </header>
+
+      {/* Preferences Menu - Mobile bottom-nav controlled popover */}
       <PreferencesMenu isOpen={isPreferencesOpen} onToggle={togglePreferences} isMobileControlled />
 
       {/* Mobile Bottom Navigation - Hidden on Desktop and during active gameplay */}
@@ -279,41 +267,6 @@ const AppLayout = () => {
           isSettingsOpen={isPreferencesOpen}
         />
       )}
-
-      <header className="app-header">
-        {!isMobileViewport ? (
-          <img
-            src={titleImage}
-            alt={t('nav.title_alt')}
-            className="app-title-image app-title-wide clickable"
-            onClick={handleTitleClick}
-            onKeyDown={handleTitleKeyDown}
-            role="button"
-            tabIndex={0}
-            title={t('nav.title_tooltip')}
-            fetchPriority="high"
-            loading="eager"
-            decoding="async"
-            width={1228}
-            height={383}
-          />
-        ) : (
-          <img
-            src={logoImage}
-            alt={t('nav.title_alt')}
-            className="app-title-image clickable"
-            onClick={handleTitleClick}
-            onKeyDown={handleTitleKeyDown}
-            role="button"
-            tabIndex={0}
-            title={t('nav.title_tooltip')}
-            loading="eager"
-            decoding="async"
-            width={105}
-            height={105}
-          />
-        )}
-      </header>
 
       <main id="main-content" className="screen-container">
         <Outlet context={outletContext} />

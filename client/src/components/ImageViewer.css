@@ -18,8 +18,8 @@
     border-radius: var(--radius);
     overflow: hidden;
     touch-action: none; /* Crucial pour le geste de zoom/pan */
-    box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
-    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.45);
+    border: 1px solid var(--border-color);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -169,7 +169,7 @@
     .image-viewer-container .nav-button:hover {
         background: var(--primary-color);
         border-color: var(--primary-color);
-        color: var(--bg-color);
+        color: var(--text-on-primary);
         transform: translateY(-50%) scale(1.08);
         box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     }

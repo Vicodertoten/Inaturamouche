@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import { ThemeProvider } from './context/ThemeContext.jsx'
 import { LanguageProvider } from './context/LanguageContext.jsx'
 import { PacksProvider } from './context/PacksContext.jsx'
 import { UserProvider } from './context/UserContext'
@@ -14,17 +15,19 @@ initClientObservability()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <LanguageProvider>
-      <PacksProvider>
-        <UserProvider>
-          <AuthProvider>
-            <GameProvider>
-              <App />
-            </GameProvider>
-          </AuthProvider>
-        </UserProvider>
-      </PacksProvider>
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        <PacksProvider>
+          <UserProvider>
+            <AuthProvider>
+              <GameProvider>
+                <App />
+              </GameProvider>
+            </AuthProvider>
+          </UserProvider>
+        </PacksProvider>
+      </LanguageProvider>
+    </ThemeProvider>
   </StrictMode>,
 )
 

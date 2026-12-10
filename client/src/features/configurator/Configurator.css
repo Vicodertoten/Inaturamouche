@@ -13,11 +13,9 @@
   gap: var(--space-4);
   padding: calc(var(--space-4) + 4px);
   border-radius: var(--radius);
-  background: radial-gradient(circle at 12% 20%, rgba(255, 255, 255, 0.06), transparent 40%),
-    radial-gradient(circle at 80% 10%, rgba(221, 161, 94, 0.18), transparent 40%),
-    rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 16px 40px rgba(0, 0, 0, 0.24);
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-1);
 }
 
 .section-head {
@@ -25,7 +23,7 @@
   align-items: flex-start;
   gap: var(--space-3);
   padding-bottom: var(--space-2);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .step-badge {
@@ -36,9 +34,9 @@
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  color: var(--bg-color);
+  color: var(--text-on-accent);
   background: linear-gradient(150deg, var(--accent-color), var(--primary-color));
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-1);
 }
 
 .section-subtitle {
@@ -48,11 +46,11 @@
 }
 
 .configurator-panel .pack-card {
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--surface-2);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: var(--space-4);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: var(--shadow-1);
 }
 
 .pack-card {
@@ -91,8 +89,8 @@
 }
 
 .pack-submenu-button {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border-color);
+  background: var(--tint-inset);
   color: var(--text-color);
   border-radius: var(--radius-small);
   padding: 0.45rem 0.9rem;
@@ -105,14 +103,14 @@
 .pack-submenu-button:hover,
 .pack-submenu-button:focus-visible {
   border-color: var(--accent-color);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow-1);
   transform: translateY(-1px);
 }
 
 .pack-submenu-button.active {
-  background: linear-gradient(120deg, rgba(221, 161, 94, 0.22), rgba(96, 108, 56, 0.5));
+  background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.2), rgba(var(--primary-color-rgb), 0.26));
   border-color: var(--accent-color);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-1);
 }
 
 .pack-grid {
@@ -163,8 +161,8 @@
   gap: 0.35rem;
   padding: 0.45rem 0.8rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-color);
+  background: var(--tint-subtle);
   color: var(--text-color);
   font-size: 0.85rem;
   font-weight: 600;
@@ -176,9 +174,9 @@
 }
 .pack-chip:hover {
   border-color: var(--accent-color);
-  background: rgba(221, 161, 94, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-1);
 }
 .pack-chip:active {
   transform: translateY(0);
@@ -186,17 +184,17 @@
 }
 .pack-chip--active {
   border-color: var(--accent-color);
-  background: linear-gradient(130deg, rgba(221, 161, 94, 0.18), rgba(96, 108, 56, 0.35));
-  box-shadow: 0 0 0 1px rgba(221, 161, 94, 0.2);
+  background: linear-gradient(130deg, rgba(var(--accent-rgb), 0.18), rgba(var(--primary-color-rgb), 0.24));
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.22);
 }
 .pack-chip--active:hover {
   transform: none;
-  box-shadow: 0 0 0 1px rgba(221, 161, 94, 0.3);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.32);
 }
 .pack-chip--skeleton {
   min-width: 100px;
   min-height: 36px;
-  background: linear-gradient(90deg, rgba(255,255,255,0.04), rgba(255,255,255,0.1), rgba(255,255,255,0.04));
+  background: linear-gradient(90deg, var(--skeleton-base), var(--skeleton-shine), var(--skeleton-base));
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
   pointer-events: none;
@@ -218,8 +216,8 @@
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius, 14px);
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--tint-inset);
+  border: 1px solid var(--border-color);
   animation: pack-desc-bar-in 0.18s ease;
 }
 .pack-desc-bar__icon {
@@ -240,14 +238,14 @@
 
 .pack-desc-bar__warning {
   font-size: 0.72rem;
-  color: color-mix(in srgb, var(--accent-color) 75%, #fff 25%);
+  color: var(--accent-color);
 }
 
 .pack-safety-warning {
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.35;
-  color: color-mix(in srgb, var(--accent-color) 76%, #fff 24%);
+  color: var(--accent-color);
 }
 @keyframes pack-desc-bar-in {
   from { opacity: 0; transform: translateY(-4px); }
@@ -263,15 +261,15 @@
 .pack-card-glow {
   position: relative;
   overflow: visible;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02));
-  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  box-shadow: var(--shadow-2);
 }
 .pack-card-glow::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 40% 0%, rgba(221, 161, 94, 0.24), transparent 36%);
+  background: radial-gradient(circle at 40% 0%, rgba(var(--accent-rgb), 0.16), transparent 36%);
   pointer-events: none;
 }
 
@@ -324,10 +322,10 @@
 
 .custom-filter-container fieldset {
   margin: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: var(--space-3);
-  background-color: rgba(0, 0, 0, 0.15);
+  background-color: var(--tint-inset);
 }
 
 .custom-filter-container legend {
@@ -343,15 +341,15 @@
 
 /* Recommended pack highlight */
 .recommended-pack {
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0));
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   justify-content: space-between;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-1);
 }
 .recommended-pack h3 {
   margin: 0;
@@ -381,8 +379,8 @@
 
 .mode-card {
   position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-color);
+  background: var(--tint-subtle);
   border-radius: var(--radius);
   padding: var(--space-3);
   display: grid;
@@ -398,7 +396,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(circle at 20% 20%, rgba(221, 161, 94, 0.14), transparent 40%);
+  background: radial-gradient(circle at 20% 20%, rgba(var(--accent-rgb), 0.14), transparent 40%);
   opacity: 0;
   transition: opacity 0.2s ease;
 }
@@ -415,7 +413,7 @@
 
 .mode-card.selected {
   border-color: var(--accent-color);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-1);
 }
 
 /* Beta / Labo badge */
@@ -429,8 +427,8 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  background: var(--accent-color, #dda15e);
-  color: var(--surface-color, #1a2410);
+  background: var(--accent-color);
+  color: var(--text-on-accent);
   padding: 0.1em 0.5em;
   border-radius: 4px;
   vertical-align: middle;
@@ -528,10 +526,10 @@
 }
 
 .setting-card {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: var(--space-3);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--tint-inset);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -552,8 +550,8 @@
   grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
   padding: 0.35rem;
   border-radius: var(--radius-small);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  background: var(--tint-subtle);
 }
 
 .setting-options.media-options {
@@ -562,8 +560,8 @@
 
 .setting-option {
   position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
   border-radius: var(--radius-small);
   padding: 0.55rem 0.6rem;
   display: inline-flex;
@@ -585,14 +583,14 @@
 .setting-option:hover,
 .setting-option:focus-within {
   border-color: var(--accent-color);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shadow-1);
   transform: translateY(-1px);
 }
 
 .setting-option.active {
-  background: linear-gradient(120deg, rgba(221, 161, 94, 0.24), rgba(96, 108, 56, 0.45));
+  background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.22), rgba(var(--primary-color-rgb), 0.28));
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 1px rgba(221, 161, 94, 0.3), 0 12px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.3), var(--shadow-1);
 }
 
 .setting-option.disabled {
@@ -604,7 +602,7 @@
 
 .setting-option.disabled:hover,
 .setting-option.disabled:focus-within {
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-color);
   transform: none;
   box-shadow: none;
 }
@@ -653,11 +651,9 @@
 .config-start {
   padding: calc(var(--space-4) + 4px);
   border-radius: var(--radius);
-  background: radial-gradient(circle at 12% 20%, rgba(255, 255, 255, 0.06), transparent 40%),
-    radial-gradient(circle at 80% 10%, rgba(221, 161, 94, 0.18), transparent 40%),
-    rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 16px 40px rgba(0, 0, 0, 0.24);
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-1);
 }
 .footer-actions {
   display: flex;
@@ -668,9 +664,9 @@
 }
 .footer-actions .review-chip.compact {
   padding: var(--space-2) var(--space-3);
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.25);
+  background: var(--tint-inset);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-1);
 }
 
 .start-button-glow {
@@ -680,7 +676,8 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   background: linear-gradient(120deg, var(--accent-color), var(--primary-color));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), 0 0 25px rgba(221, 161, 94, 0.36);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-2), 0 0 25px rgba(var(--accent-rgb), 0.28);
   border: none;
 }
 .start-button-glow:disabled {
@@ -745,8 +742,8 @@
 /* Autocomplete suggestions list */
 .autocomplete-container .suggestions-list {
   position: absolute;
-  background-color: #333;
-  border: 1px solid #555;
+  background-color: var(--popover-bg);
+  border: 1px solid var(--border-strong);
   list-style: none;
   padding: 0;
   margin: 0;
@@ -759,7 +756,8 @@
   top: auto;
   left: 0;
   right: 0;
-  box-shadow: 0 14px 28px rgba(0,0,0,0.28), 0 0 0 1px rgba(255,255,255,0.08);
+  box-shadow: var(--shadow-2);
+  color: var(--text-color);
 }
 
 .autocomplete-container .suggestions-list li {
@@ -769,28 +767,36 @@
 
 .autocomplete-container .suggestions-list li:hover {
   background-color: var(--primary-color);
-  color: #fff;
+  color: var(--text-on-primary);
 }
 
 .autocomplete-container .suggestions-list .rank {
-  color: #aaa;
+  color: var(--text-color-muted);
   font-size: 0.8em;
   margin-left: 10px;
 }
 
+.autocomplete-container .suggestions-list li:hover .rank,
+.autocomplete-container .suggestions-list li.suggestion-active .rank {
+  color: var(--text-on-primary);
+  opacity: 0.85;
+}
+
 .autocomplete-container .suggestions-list li.incorrect-suggestion {
-  color: #999;
+  color: var(--text-color-muted);
+  opacity: 0.65;
   text-decoration: line-through;
   cursor: not-allowed;
 }
 
 .autocomplete-container .suggestions-list li.incorrect-suggestion:hover {
   background-color: transparent;
+  color: var(--text-color-muted);
 }
 
 .autocomplete-container .suggestions-list li.suggestion-active {
   background-color: var(--primary-color);
-  color: var(--text-color);
+  color: var(--text-on-primary);
 }
 
 /* Disabled state for form inputs */
@@ -805,9 +811,9 @@
   border-radius: var(--radius-pill);
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.06),
-    rgba(255, 255, 255, 0.16),
-    rgba(255, 255, 255, 0.06)
+    var(--skeleton-base),
+    var(--skeleton-shine),
+    var(--skeleton-base)
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -856,7 +862,7 @@
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.4;
-  color: color-mix(in srgb, var(--accent-color) 78%, #fff 22%);
+  color: var(--accent-color);
 }
 
 
@@ -951,13 +957,13 @@
 }
 
 .filter-section {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  background-color: rgba(0, 0, 0, 0.15);
+  background-color: var(--tint-inset);
 }
 
 .filter-section + .filter-section {
@@ -965,8 +971,8 @@
 }
 
 .filter-section.open {
-  border-color: rgba(255, 255, 255, 0.2);
-  background-color: rgba(0, 0, 0, 0.25);
+  border-color: var(--border-strong);
+  background-color: var(--surface-color);
 }
 
 .filter-section-toggle {
@@ -1082,7 +1088,7 @@
 .geo-tabs button.active {
   border-color: var(--accent-color);
   background-color: var(--accent-color);
-  color: var(--bg-color);
+  color: var(--text-on-accent);
 }
 
 /* --- Autocomplete list styling for places --- */
@@ -1188,7 +1194,7 @@
 .delete-confirm-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--backdrop-color);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -1196,18 +1202,18 @@
   z-index: var(--z-modal, 1000);
 }
 .delete-confirm-dialog {
-  background: var(--surface-color, #263321);
-  border: 1px solid var(--border-color, rgba(255,255,255,0.08));
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius, 12px);
   padding: 1.5rem;
   max-width: 340px;
   width: 90%;
   text-align: center;
-  box-shadow: var(--shadow-2, 0 10px 30px rgba(0,0,0,0.32));
+  box-shadow: var(--shadow-2);
 }
 .delete-confirm-text {
   font-size: 0.95rem;
-  color: var(--text-color, #f1f5e9);
+  color: var(--text-color);
   margin: 0 0 1.25rem;
   line-height: 1.5;
 }

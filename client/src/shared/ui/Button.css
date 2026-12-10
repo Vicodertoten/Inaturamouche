@@ -63,9 +63,9 @@
 
 /* Primary — main CTA */
 .btn--primary {
-  background: linear-gradient(180deg, var(--primary-color, #7b8c48), var(--primary-dark, #606c38));
-  border-color: var(--primary-color, #7b8c48);
-  color: var(--bg-color, #1a2015);
+  background: linear-gradient(180deg, var(--primary-color), var(--primary-dark));
+  border-color: var(--primary-color);
+  color: var(--text-on-primary);
 }
 
 .btn--primary:hover:not(:disabled) {
@@ -76,27 +76,27 @@
 /* Secondary — subtle */
 .btn--secondary {
   background: transparent;
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-color);
   color: var(--text-color);
 }
 
 .btn--secondary:hover:not(:disabled),
 .btn--secondary:focus-visible {
-  background: var(--button-secondary-hover-bg, rgba(255, 255, 255, 0.08));
+  background: var(--button-secondary-hover-bg);
   border-color: var(--accent-color);
-  color: var(--button-secondary-hover-text, var(--text-color));
+  color: var(--button-secondary-hover-text);
 }
 
 /* Outline — bordered */
 .btn--outline {
   background: transparent;
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: var(--border-strong);
   color: var(--text-color);
 }
 
 .btn--outline:hover:not(:disabled),
 .btn--outline:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--tint-hover);
   border-color: var(--accent-color);
 }
 
@@ -111,14 +111,14 @@
 
 .btn--ghost:hover:not(:disabled) {
   color: var(--text-color);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--tint-subtle);
 }
 
 /* Accent — golden CTA */
 .btn--accent {
-  background: linear-gradient(180deg, var(--accent-color, #eebb4d), var(--accent-strong, #ffb86b));
-  border-color: var(--accent-color, #eebb4d);
-  color: var(--bg-color, #1a2015);
+  background: linear-gradient(180deg, var(--accent-color), var(--accent-strong));
+  border-color: var(--accent-color);
+  color: var(--text-on-accent);
   font-weight: 700;
 }
 

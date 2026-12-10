@@ -40,7 +40,8 @@
 .shared-games {
   padding: 0.25rem 0.6rem;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--tint-subtle);
+  border: 1px solid var(--border-color);
 }
 
 /* ── Species list ── */
@@ -65,7 +66,7 @@
 }
 
 .shared-species-item:nth-child(odd) {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--tint-subtle);
 }
 
 .shared-species-mastery {
@@ -159,7 +160,7 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.16);
+  border: 3px solid var(--border-strong);
   border-top-color: var(--accent-color);
   animation: shared-spin 0.8s linear infinite;
 }

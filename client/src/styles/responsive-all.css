@@ -820,7 +820,7 @@ input[type="submit"],
     top: 0;
     z-index: 10;
     padding: 1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--border-color);
   }
 
   .modal-close {
@@ -835,7 +835,7 @@ input[type="submit"],
     bottom: 0;
     padding: 1rem;
     background: inherit;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid var(--border-color);
   }
 
   /* Bottom sheet style modals */

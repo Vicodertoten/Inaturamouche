@@ -27,11 +27,11 @@
     width: calc(100% - 1rem);
     max-width: 100%;
     z-index: 35;
-    background: rgba(20, 25, 20, 0.85);
+    background: var(--topbar-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: var(--shadow-2);
+    border: 1px solid var(--border-color);
     padding: 0.75rem 1rem;
     margin: 0;
     border-radius: 12px;
@@ -106,7 +106,7 @@
   justify-content: center;
   align-items: center;
   padding: 0.65rem 0.85rem;
-  background: linear-gradient(135deg, rgba(52, 66, 45, 0.95), rgba(26, 32, 21, 0.95));
+  background: linear-gradient(135deg, var(--surface-2), var(--surface-3));
   border-radius: var(--radius);
   border: 1px solid var(--border-color);
   box-shadow: var(--shadow-1);
@@ -126,7 +126,7 @@
   justify-content: center;
   border-radius: 10px;
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--tint-inset);
 }
 
 .image-viewer img {
@@ -181,8 +181,8 @@
   min-height: 32px;
   width: 32px;
   height: 32px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--tint-hover);
+  border: 1px solid var(--border-color);
   border-radius: 50%;
   font-weight: 700;
   font-size: 0.95rem;
@@ -193,19 +193,19 @@
 .choices button:hover:not(:disabled) .choice-number {
   background: var(--accent-color);
   border-color: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .choices button.correct .choice-number {
   background: var(--success-color);
   border-color: var(--success-color);
-  color: white;
+  color: #fff;
 }
 
 .choices button.incorrect .choice-number {
   background: var(--error-color);
   border-color: var(--error-color);
-  color: white;
+  color: #fff;
 }
 
 .choices button.disabled .choice-number {
@@ -343,7 +343,7 @@
   z-index: 50;
   padding: 1rem 1.5rem;
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.9);
+  background: var(--popover-bg);
   border: 1px solid var(--border-color);
   color: var(--text-color);
   font-weight: 600;
@@ -580,19 +580,19 @@ button,
     border-radius: 8px;
     font-size: 0.9rem;
     text-align: center;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--tint-hover);
     border: 1px solid var(--border-color);
   }
 
   .feedback-bar.success {
     border-color: var(--success-color);
-    background: rgba(76, 175, 106, 0.15);
+    background: rgba(var(--success-rgb), 0.15);
     color: var(--success-color);
   }
 
   .feedback-bar.error {
     border-color: var(--error-color);
-    background: rgba(201, 74, 72, 0.15);
+    background: rgba(var(--error-rgb), 0.15);
     color: var(--error-color);
   }
 }
@@ -887,16 +887,9 @@ button,
   margin-bottom: 0;
 }
 
-/* === Dark mode text optimization === */
-
-@media (prefers-color-scheme: dark) {
-  .feedback-bar {
-    background: rgba(0, 0, 0, 0.6);
-  }
-
-  .choices {
-    background: var(--surface-color);
-  }
+/* === Theme-aware feedback & choices === */
+.choices {
+  background: var(--surface-color);
 }
 
 /* === MOBILE: REDUCE ANIMATION NOISE === */
