@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import Modal from './Modal';
 import { 
   getAllTitlesWithStatus, 
@@ -41,6 +41,16 @@ const ProfileConfigurator = ({
   const [previewAvatar, setPreviewAvatar] = useState(profile?.avatar || null);
   const [previewTitle, setPreviewTitle] = useState(profile?.rewards?.equippedTitle || 'default');
   const [previewBorder, setPreviewBorder] = useState(profile?.rewards?.equippedBorder || 'default');
+
+  // Reset preview draft whenever the modal opens so cancelled edits never linger
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveTab('avatar');
+    setPreviewName(displayName || '');
+    setPreviewAvatar(profile?.avatar || null);
+    setPreviewTitle(profile?.rewards?.equippedTitle || 'default');
+    setPreviewBorder(profile?.rewards?.equippedBorder || 'default');
+  }, [isOpen, displayName, profile?.avatar, profile?.rewards?.equippedTitle, profile?.rewards?.equippedBorder]);
   
   // File upload ref
   const fileInputRef = useRef(null);

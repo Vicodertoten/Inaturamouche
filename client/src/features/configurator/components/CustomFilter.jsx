@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useMemo } from 'react';
 import AutocompleteInput from '../../../shared/ui/AutocompleteInput';
 import { useLanguage } from '../../../context/LanguageContext.jsx';
 import { getDaysInMonth, isPeriodFilterIncomplete } from '../../../utils/periodFilter';
+import '../Configurator.css';
 
 const GeoFilter = lazy(() => import('../../../components/GeoFilter.jsx'));
 

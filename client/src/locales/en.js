@@ -66,8 +66,12 @@ const en = {
     profile: 'Profile',
     collection: 'Collection',
     settings: 'Preferences',
+    quit_game_title: 'Leave current game?',
+    quit_game_desc: 'Your progress in this round will be lost.',
+    quit_game_confirm: 'Leave',
   },
   home: {
+    hero_tagline: 'Identify wildlife and flora by sight and sound',
     resume_failed: 'Unable to resume the game. The session has expired.',
     easy_mode: 'Easy',
     easy_mode_description: 'Four options, one correct answer.',
@@ -719,6 +723,9 @@ const en = {
     empty: 'No species yet.',
     play_too: 'Play too!',
     link_copied: 'Collection link copied!',
+    level_badge: 'Level {level}',
+    games_badge: '{count} games',
+    encounters_stat: '{correct} / {encounters} encounters',
   },
   achievements: {
     modal_title: 'Achievement unlocked!',

@@ -11,10 +11,10 @@
   font-size: var(--type-sm);
   transition: transform 0.3s ease, opacity 0.3s ease;
   box-shadow: var(--shadow-1);
-  animation: slideDown 0.3s ease;
+  animation: offline-slide-down 0.3s ease;
 }
 
-@keyframes slideDown {
+@keyframes offline-slide-down {
   from {
     transform: translateY(-100%);
     opacity: 0;

@@ -198,10 +198,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  animation: fadeIn 0.2s ease;
+  animation: profile-cfg-fade-in 0.2s ease;
 }
 
-@keyframes fadeIn {
+@keyframes profile-cfg-fade-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }

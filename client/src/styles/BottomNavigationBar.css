@@ -15,10 +15,10 @@
   box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   padding-top: 0.6rem;
-  animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: nav-slide-up 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@keyframes slideUp {
+@keyframes nav-slide-up {
   from {
     transform: translateY(100%);
     opacity: 0;

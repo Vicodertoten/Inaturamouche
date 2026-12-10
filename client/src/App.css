@@ -124,10 +124,16 @@ select.nav-pill {
 }
 
 .nav-pill:hover,
-.nav-pill:focus-visible {
+.nav-pill:focus-visible,
+.nav-pill--active {
   border-color: var(--accent-color);
   background-color: rgba(0, 0, 0, 0.35);
   color: var(--text-color);
+}
+
+.nav-pill--active {
+  background-color: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent-color);
 }
 
 /* Icône du bouton profil */
@@ -305,13 +311,8 @@ select.nav-pill {
   display: flex;
   flex-direction: column;
   min-height: 0; /* CRITIQUE : Permet au flex item de rétrécir sous son contenu minimum */
-  overflow: hidden;
+  overflow-x: clip;
   padding-top: 0; /* Pas de padding, on veut que le contenu remonte */
-}
-
-/* Décalage pour éviter que le contenu soit masqué par l'en-tête sticky sur desktop */
-@media (min-width: 769px) {
-  
 }
 
 .screen {
@@ -320,7 +321,6 @@ select.nav-pill {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start; /* Contenu aligné vers le haut */
-  gap: 1rem;
   gap: 1.5rem;
   flex-grow: 1;
   min-height: 0;
@@ -332,7 +332,7 @@ select.nav-pill {
   max-width: 800px; /* Ajout d'une largeur max pour les cartes de jeu/config */
   background-color: var(--surface-color);
   border-radius: var(--radius);
-    padding: var(--space-5);
+  padding: var(--space-5);
   box-sizing: border-box;
   box-shadow: var(--shadow);
   border: 1px solid var(--border-color);
@@ -355,12 +355,9 @@ button {
   transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   color: var(--text-color);
 }
-button:hover {
+button:hover:not(:disabled) {
   border-color: var(--accent-color);
-  background-color: var(--primary-color);
-  color: var(--bg-color);
 }
-button:focus,
 button:focus-visible {
   outline: 2px solid var(--accent-color);
   outline-offset: 2px;
@@ -380,7 +377,13 @@ button:focus-visible {
   color: var(--text-color);
   font-weight: 600;
   cursor: pointer;
-  transition: transform .12s ease, background .18s ease, box-shadow .18s ease;
+  transition: transform .12s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.btn--sm {
+  min-height: 36px;
+  padding: 0.42rem 0.8rem;
+  font-size: var(--type-sm);
 }
 
 .btn--primary {
@@ -388,25 +391,76 @@ button:focus-visible {
   border-color: var(--primary-color);
   color: var(--bg-color);
 }
-.btn--primary:hover { transform: translateY(-2px); filter: brightness(1.06); }
+.btn--primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
 
 .btn--secondary {
   background: transparent;
-  border-color: rgba(255,255,255,0.08);
+  border-color: rgba(255, 255, 255, 0.12);
   color: var(--text-color);
 }
 
-.btn--secondary:hover,
+.btn--secondary:hover:not(:disabled),
 .btn--secondary:focus-visible {
   background: var(--button-secondary-hover-bg);
   border-color: var(--accent-color);
   color: var(--button-secondary-hover-text);
 }
 
+.btn--outline {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--text-color);
+}
+
+.btn--outline:hover:not(:disabled),
+.btn--outline:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--accent-color);
+  color: var(--text-color);
+}
+
+.btn--danger {
+  background: var(--error-color);
+  border-color: var(--error-color);
+  color: #fff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: var(--error-color);
+  color: #fff;
+}
+
 .btn--ghost {
   background: none;
   border: none;
   color: var(--text-color-muted);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  color: var(--text-color);
+}
+
+/* Global shared input class used by AuthModal and AccountSyncCard */
+.auth-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-color);
+  background: var(--surface-3);
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+.auth-input:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+  border-color: var(--accent-color);
 }
 
 

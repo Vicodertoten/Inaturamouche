@@ -53,7 +53,8 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
     setIsHighResLoaded(false); // Reset loading state for transition
   };
 
-  const handleImageClick = () => {
+  const handleImageClick = (e) => {
+    e?.stopPropagation?.();
     if (didPan.current) return;
     if (scale !== 1) {
       setTransform({ x: 0, y: 0 });
@@ -159,17 +160,19 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
       >
         {/* L'IMAGE (Zoomable Content) */}
         <div className={`image-box ${isHighResLoaded ? 'loaded' : ''}`}>
-          <img
-            loading={supportsLazyLoading ? 'lazy' : undefined}
-            className={`image-lqip ${isLowResLoaded ? 'is-ready' : ''} ${isHighResLoaded ? 'is-hidden' : ''}`}
-            src={lowResUrl}
-            crossOrigin={isR2MediaUrl(lowResUrl) ? 'anonymous' : undefined}
-            key={`lqip-${currentIndex}`}
-            onLoad={() => setIsLowResLoaded(true)}
-            alt=""
-            draggable={false}
-            onContextMenu={(e) => e.preventDefault()}
-          />
+          {lowResUrl && lowResUrl !== activeMainUrl && !isHighResLoaded && (
+            <img
+              loading={supportsLazyLoading ? 'lazy' : undefined}
+              className={`image-lqip ${isLowResLoaded ? 'is-ready' : ''}`}
+              src={lowResUrl}
+              crossOrigin={isR2MediaUrl(lowResUrl) ? 'anonymous' : undefined}
+              key={`lqip-${currentIndex}`}
+              onLoad={() => setIsLowResLoaded(true)}
+              alt=""
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+            />
+          )}
           <img
             loading={supportsLazyLoading ? 'eager' : undefined}
             fetchPriority="high"
@@ -241,7 +244,10 @@ function ImageViewer({ imageUrls, alt, photoMeta = [] }) {
 
       {currentMeta && (
         <div className="photo-meta">
-          © {currentMeta.attribution || t('imageViewer.meta_unknown')}
+          ©{' '}
+          {String(currentMeta.attribution || t('imageViewer.meta_unknown'))
+            .replace(/^(?:©|\(c\))\s*/i, '')
+            .trim()}
         </div>
       )}
     </div>

@@ -121,6 +121,15 @@ const XCircleIcon = ({ className }) => (
 
 const SYNC_PROMPT_DISMISSED_KEY = 'inaturaquizz_sync_prompt_dismissed_v1';
 
+const CONFETTI_PIECES = Array.from({ length: 24 }, (_, idx) => ({
+  id: idx,
+  left: `${((idx * 17 + 7) % 94) + 3}%`,
+  delay: `${((idx * 130) % 900) / 1000}s`,
+  duration: `${2.2 + ((idx * 19) % 14) / 10}s`,
+  drift: `${((idx % 2 === 0 ? 1 : -1) * (18 + (idx * 7) % 36))}px`,
+  size: `${7 + (idx % 4) * 2}px`,
+}));
+
 const EndScreen = ({
   score,
   sessionCorrectSpecies = [],
@@ -234,14 +243,29 @@ const EndScreen = ({
   const [showConfetti, setShowConfetti] = useState(false);
   const [showXpDetails, setShowXpDetails] = useState(false);
 
+  const totalQuestionsCount = sessionSpeciesData.length;
+  const correctQuestionsCount = sessionCorrectSpecies.length;
+  const accuracyPercent = totalQuestionsCount > 0
+    ? Math.round((correctQuestionsCount / totalQuestionsCount) * 100)
+    : 0;
+  const shouldCelebrate = leveledUp || accuracyPercent >= 50;
+
   useEffect(() => {
-    const prefersReduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!shouldCelebrate) return undefined;
+    const prefersReduce =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!prefersReduce) {
-      const start = setTimeout(() => setShowConfetti(true), 300);
-      const stop = setTimeout(() => setShowConfetti(false), 4300);
-      return () => { clearTimeout(start); clearTimeout(stop); };
+      const start = setTimeout(() => setShowConfetti(true), 220);
+      const stop = setTimeout(() => setShowConfetti(false), 4200);
+      return () => {
+        clearTimeout(start);
+        clearTimeout(stop);
+      };
     }
-  }, []);
+    return undefined;
+  }, [shouldCelebrate]);
 
   const correctSpeciesSet = useMemo(
     () => new Set(sessionCorrectSpecies.map((id) => String(id))),
@@ -321,130 +345,63 @@ const EndScreen = ({
   return (
     <div className="screen end-screen">
       <div className="card">
-        <h1 className="sr-only">{t('end.page_title', {}, 'Résultats de la partie')}</h1>
         {showConfetti && (
           <div className="confetti" aria-hidden="true">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <span key={i} className="confetti-piece" />
+            {CONFETTI_PIECES.map((piece) => (
+              <span
+                key={piece.id}
+                className="confetti-piece"
+                style={{
+                  left: piece.left,
+                  width: piece.size,
+                  height: `calc(${piece.size} * 1.6)`,
+                  animationDelay: piece.delay,
+                  animationDuration: piece.duration,
+                  '--confetti-drift': piece.drift,
+                }}
+              />
             ))}
           </div>
         )}
 
-        {/* 1. Liste des espèces rencontrées (repliable) */}
-        {sortedSpecies.length > 0 && (
-          <div className="species-details-section">
-            <div className="species-section-summary">
-              <span className="species-summary-count">{newDiscoveries.length}</span>
-              <span className="species-summary-label">
+        {/* 1. Hero Score Summary */}
+        <header className="end-hero-score">
+          {packName && <p className="end-hero-pack">{packName}</p>}
+          <h1 className="end-hero-title">
+            {leveledUp
+              ? `${t('end.level_up', {}, 'Passage au niveau')} ${endLevel} !`
+              : t('end.session_complete', {}, 'Session terminée')}
+          </h1>
+          {totalQuestionsCount > 0 && (
+            <div className="end-hero-score-display" aria-label={t('end.correct_count', { correct: correctQuestionsCount, total: totalQuestionsCount }, `${correctQuestionsCount} / ${totalQuestionsCount} correctes`)}>
+              <span className="end-hero-score-num">{correctQuestionsCount}</span>
+              <span className="end-hero-score-sep">/</span>
+              <span className="end-hero-score-total">{totalQuestionsCount}</span>
+            </div>
+          )}
+          <div className="end-hero-pills">
+            {totalQuestionsCount > 0 && (
+              <span className="end-hero-pill end-hero-pill--accuracy">
+                {t('end.accuracy', { value: accuracyPercent }, `Précision ${accuracyPercent}%`)}
+              </span>
+            )}
+            {sessionXPGained > 0 && (
+              <span className="end-hero-pill end-hero-pill--xp">
+                +{sessionXPGained.toLocaleString()} XP
+              </span>
+            )}
+            {newDiscoveries.length > 0 && (
+              <span className="end-hero-pill end-hero-pill--discovery">
+                +{newDiscoveries.length}{' '}
                 {t('end.species_added_to_collection', {}, 'espèce(s) ajoutée(s) à la collection')}
               </span>
-            </div>
-            <button 
-              className="species-toggle-button"
-              onClick={() => setShowSpeciesList(!showSpeciesList)}
-              type="button"
-            >
-              <span className="species-toggle-label">
-                <ListIcon className="section-title-icon" />
-                {t('end.species_seen', {}, 'Espèces rencontrées')}
-              </span>
-              <span className="species-toggle-meta">{sessionCorrectSpecies.length}/{sessionSpeciesData.length}</span>
-              <span className="toggle-icon" aria-hidden="true">
-                {showSpeciesList ? (
-                  <ChevronDownIcon className="toggle-icon-svg" />
-                ) : (
-                  <ChevronRightIcon className="toggle-icon-svg" />
-                )}
-              </span>
-            </button>
-            
-            {showSpeciesList && (
-              <ul className="species-list">
-                {sortedSpecies.map((sp) => {
-                  const isFound = correctSpeciesSet.has(String(sp.id));
-                  const { primary, secondary } = getTaxonDisplayNames(sp);
-                  const isNewDiscovery = isFound && profile?.stats?.speciesMastery?.[sp.id]?.correct === 1;
-                  const safeInaturalistUrl = toSafeHttpUrl(sp.inaturalist_url);
-                  const safeWikipediaUrl = toSafeHttpUrl(sp.wikipedia_url);
-
-                  return (
-                    <li
-                      key={sp.id}
-                      className={`species-item ${isFound ? 'found' : 'missed'}`}
-                    >
-                      <div className="species-info">
-                        <div>
-                          {primary && <span className="species-common">{primary}</span>}
-                          {secondary && <em>{secondary}</em>}
-                        </div>
-                        {isNewDiscovery && <span className="discovery-badge">{t('end.new_discovery')}</span>}
-                      </div>
-                      <div className="species-links">
-                        <span
-                          className={`species-status ${isFound ? 'found' : 'missed'}`}
-                          aria-label={isFound ? t('end.status.correct') : t('end.status.incorrect')}
-                        >
-                          {isFound ? (
-                            <CheckCircleIcon className="species-status-icon" />
-                          ) : (
-                            <XCircleIcon className="species-status-icon" />
-                          )}
-                        </span>
-                        <div className="external-links-container">
-                          {safeInaturalistUrl && (
-                            <a
-                              href={safeInaturalistUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="external-link"
-                            >
-                              {t('end.links.inaturalist')}
-                            </a>
-                          )}
-                          {safeWikipediaUrl && (
-                            <a
-                              href={safeWikipediaUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="external-link"
-                            >
-                              {t('end.links.wikipedia')}
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
             )}
           </div>
-        )}
+        </header>
 
-        {/* 2. XP et Progression fusionnés */}
+        {/* 2. XP et Progression */}
         <div className="xp-progress-unified-section">
-          {leveledUp ? (
-            <div className="level-up-header">
-              <div className="level-up-icon" aria-hidden="true">
-                <LevelUpIcon className="result-icon-svg" />
-              </div>
-              <h2 className="section-title">{t('end.level_up', {}, 'Passage au niveau')} {endLevel}!</h2>
-            </div>
-          ) : (
-            <h2 className="section-title section-title-with-icon">
-              <SparklesIcon className="section-title-icon" />
-              {t('end.session_complete', {}, 'Session Terminée')}
-            </h2>
-          )}
-
           <div className="xp-focus-shell">
-            {sessionXPGained > 0 && (
-              <div className="xp-session-bubble" aria-live="polite">
-                <span className="xp-session-bubble-label">{t('end.xp_earned', {}, 'XP gagné cette session')}</span>
-                <span className="xp-session-bubble-value">+{sessionXPGained.toLocaleString()} XP</span>
-              </div>
-            )}
-
             {hasXpDetails ? (
               <button
                 type="button"
@@ -582,6 +539,92 @@ const EndScreen = ({
             </div>
           )}
         </div>
+
+        {/* 3. Liste des espèces rencontrées (repliable) */}
+        {sortedSpecies.length > 0 && (
+          <div className="species-details-section">
+            <button 
+              className="species-toggle-button"
+              onClick={() => setShowSpeciesList(!showSpeciesList)}
+              type="button"
+              aria-expanded={showSpeciesList}
+            >
+              <span className="species-toggle-label">
+                <ListIcon className="section-title-icon" />
+                {t('end.species_seen', {}, 'Espèces rencontrées')}
+              </span>
+              <span className="species-toggle-meta">{correctQuestionsCount}/{totalQuestionsCount}</span>
+              <span className="toggle-icon" aria-hidden="true">
+                {showSpeciesList ? (
+                  <ChevronDownIcon className="toggle-icon-svg" />
+                ) : (
+                  <ChevronRightIcon className="toggle-icon-svg" />
+                )}
+              </span>
+            </button>
+            
+            {showSpeciesList && (
+              <ul className="species-list">
+                {sortedSpecies.map((sp) => {
+                  const isFound = correctSpeciesSet.has(String(sp.id));
+                  const { primary, secondary } = getTaxonDisplayNames(sp);
+                  const isNewDiscovery = isFound && profile?.stats?.speciesMastery?.[sp.id]?.correct === 1;
+                  const safeInaturalistUrl = toSafeHttpUrl(sp.inaturalist_url);
+                  const safeWikipediaUrl = toSafeHttpUrl(sp.wikipedia_url);
+
+                  return (
+                    <li
+                      key={sp.id}
+                      className={`species-item ${isFound ? 'found' : 'missed'}`}
+                    >
+                      <div className="species-info">
+                        <div>
+                          {primary && <span className="species-common">{primary}</span>}
+                          {secondary && <em>{secondary}</em>}
+                        </div>
+                        {isNewDiscovery && <span className="discovery-badge">{t('end.new_discovery')}</span>}
+                      </div>
+                      <div className="species-links">
+                        <span
+                          className={`species-status ${isFound ? 'found' : 'missed'}`}
+                          aria-label={isFound ? t('end.status.correct') : t('end.status.incorrect')}
+                        >
+                          {isFound ? (
+                            <CheckCircleIcon className="species-status-icon" />
+                          ) : (
+                            <XCircleIcon className="species-status-icon" />
+                          )}
+                        </span>
+                        <div className="external-links-container">
+                          {safeInaturalistUrl && (
+                            <a
+                              href={safeInaturalistUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="external-link"
+                            >
+                              {t('end.links.inaturalist')}
+                            </a>
+                          )}
+                          {safeWikipediaUrl && (
+                            <a
+                              href={safeWikipediaUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="external-link"
+                            >
+                              {t('end.links.wikipedia')}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* 3. Achievements débloqués */}
         {newlyUnlocked.length > 0 && (

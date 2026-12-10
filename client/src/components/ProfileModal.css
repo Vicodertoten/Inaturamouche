@@ -415,7 +415,7 @@
 }
 
 .fade-in {
-  animation: fadeIn 0.5s ease-out;
+  animation: profile-modal-fade-in 0.5s ease-out;
 }
 
 .stats-grid {
@@ -644,7 +644,7 @@
   color: var(--accent-color);
 }
 
-@keyframes fadeIn {
+@keyframes profile-modal-fade-in {
   from {
     opacity: 0;
     transform: translateY(4px);

@@ -289,7 +289,7 @@
 @media (min-width: 768px) {
   .onboarding-container {
     max-width: 520px;
-    padding: var(--space-8, 32px) var(--space-6, 24px);
+    padding: var(--space-6, 32px) var(--space-5, 24px);
   }
 
   .onboarding-logo {

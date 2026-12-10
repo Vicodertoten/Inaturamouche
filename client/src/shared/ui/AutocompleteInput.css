@@ -12,12 +12,12 @@
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  animation: rotation 1s linear infinite;
+  animation: autocomplete-spin 1s linear infinite;
   pointer-events: none;
   z-index: 60;
 }
 
-@keyframes rotation {
+@keyframes autocomplete-spin {
   from {
     transform: translateY(-50%) rotate(0deg);
   }

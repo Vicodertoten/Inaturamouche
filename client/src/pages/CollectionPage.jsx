@@ -8,6 +8,7 @@ import CollectionCard from '../components/CollectionCard';
 import SpeciesDetailModal from '../components/SpeciesDetailModal';
 import { useUser } from '../context/UserContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { debugError, debugLog, debugWarn } from '../utils/logger';
 import './CollectionPage.css';
 
 const getIconicLabel = (iconicTaxonId, t) => {
@@ -178,7 +179,7 @@ function IconicTaxaGrid({ onSelectIconic }) {
       try {
         return await CollectionService.getIconicSummary();
       } catch (error) {
-        console.error('Failed to fetch iconic summary:', error);
+        debugError('Failed to fetch iconic summary:', error);
         return {};
       }
     },
@@ -283,7 +284,7 @@ function SpeciesGrid({ iconicTaxonId, onBack, onSpeciesSelect }) {
     const fetch = async () => {
       try {
         setLoading(true);
-        console.log(`🔍 Fetching species for iconic ${iconicTaxonId} (page ${page})...`);
+        debugLog(`Fetching species for iconic ${iconicTaxonId} (page ${page})...`);
         const result = await CollectionService.getSpeciesPage({
           iconicId: iconicTaxonId,
           offset: page * PAGE_SIZE,
@@ -315,7 +316,7 @@ function SpeciesGrid({ iconicTaxonId, onBack, onSpeciesSelect }) {
               }
             }
           } catch (err) {
-            console.warn('Failed to fetch localized taxon data:', err);
+            debugWarn('Failed to fetch localized taxon data:', err);
             // Continue with non-localized data
           }
         }
@@ -326,7 +327,7 @@ function SpeciesGrid({ iconicTaxonId, onBack, onSpeciesSelect }) {
           setError(null);
         }
       } catch (err) {
-        console.error('❌ Failed to fetch species page:', err);
+        debugError('Failed to fetch species page:', err);
         if (isMounted) setError(err.message);
       } finally {
         if (isMounted) setLoading(false);
@@ -354,7 +355,7 @@ function SpeciesGrid({ iconicTaxonId, onBack, onSpeciesSelect }) {
           setSpecies(result.species);
           setTotal(result.total || 0);
         } catch (err) {
-          console.error('Failed to refresh:', err);
+          debugError('Failed to refresh:', err);
         }
       };
       void fetch();

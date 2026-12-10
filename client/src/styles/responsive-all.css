@@ -20,29 +20,29 @@
    TOUCH TARGETS (Mobile-first accessibility)
    ───────────────────────────────────────────── */
 
-/* Ensure interactive elements are 44x44px minimum */
-button,
+/* Ensure primary interactive controls are 44x44px minimum without breaking compact icon buttons */
+.btn:not(.btn--sm),
+.action-button,
 a[role="button"],
 input[type="button"],
 input[type="submit"],
-.clickable:not(.app-title-image),
 .hero-cta,
 .home-chip,
 .hero-abandon {
   min-height: 44px;
   min-width: 44px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 /* Increase padding on mobile for better touch targets */
 @media (max-width: 640px) {
-  button,
+  .btn:not(.btn--sm),
+  .action-button,
   a[role="button"],
   input[type="button"],
-  input[type="submit"],
-  .clickable:not(.app-title-image) {
+  input[type="submit"] {
     padding: 0.75rem 1rem; /* Minimum 44px tall */
   }
 }
@@ -224,7 +224,7 @@ input[type="submit"],
    ───────────────────────────────────────────── */
 
 @media (max-width: 768px) {
-  input,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
   textarea {
     font-size: 16px; /* Prevents auto-zoom on iOS */
@@ -233,7 +233,7 @@ input[type="submit"],
     width: 100%;
   }
 
-  label {
+  .form-group label {
     display: block;
     margin-bottom: 0.5rem;
     font-weight: 600;

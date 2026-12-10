@@ -330,7 +330,7 @@
   padding: 0;
   border: 1px solid rgba(238, 187, 77, 0.36);
   text-align: left;
-  animation: fadeIn 0.35s 0.08s ease-out backwards;
+  animation: summary-fade-in 0.35s 0.08s ease-out backwards;
   position: relative;
   width: 100%;
   max-width: 1120px;
@@ -886,7 +886,7 @@
 }
 
 /* --- Animations --- */
-@keyframes fadeIn {
+@keyframes summary-fade-in {
   from {
     opacity: 0;
     transform: translateY(8px);

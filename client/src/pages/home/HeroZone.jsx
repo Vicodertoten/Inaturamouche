@@ -24,7 +24,6 @@ function HeroZone({
   activePackId,
   activePackLabel,
   activePackHeroImage,
-  hasPlayedGame,
   modeName,
   qLabel,
   mediaName,
@@ -111,24 +110,18 @@ function HeroZone({
                 <PackIcon packId={activePackId} className="hero-cta-pack-icon" />
                 <span>{activePackLabel}</span>
               </span>
-              {hasPlayedGame && (
-                <span className="hero-cta-meta-chip" aria-label={`${t('home.play_pillar_title', {}, 'Mode')} : ${modeName}`}>
-                  <span className="hero-chip-icon" aria-hidden="true"><TargetIcon /></span>
-                  <span>{modeName}</span>
-                </span>
-              )}
-              {hasPlayedGame && (
-                <span className="hero-cta-meta-chip" aria-label={`${t('configurator.question_count_label', {}, 'Questions')} : ${qLabel}`}>
-                  <span className="hero-chip-icon" aria-hidden="true"><QuestionIcon /></span>
-                  <span>{qLabel}</span>
-                </span>
-              )}
-              {hasPlayedGame && (
-                <span className="hero-cta-meta-chip" aria-label={`${t('configurator.media_type_label', {}, 'Média')} : ${mediaName}`}>
-                  <span className="hero-chip-icon" aria-hidden="true"><MediaIcon /></span>
-                  <span>{mediaName}</span>
-                </span>
-              )}
+              <span className="hero-cta-meta-chip" aria-label={`${t('home.play_pillar_title', {}, 'Mode')} : ${modeName}`}>
+                <span className="hero-chip-icon" aria-hidden="true"><TargetIcon /></span>
+                <span>{modeName}</span>
+              </span>
+              <span className="hero-cta-meta-chip" aria-label={`${t('configurator.question_count_label', {}, 'Questions')} : ${qLabel}`}>
+                <span className="hero-chip-icon" aria-hidden="true"><QuestionIcon /></span>
+                <span>{qLabel}</span>
+              </span>
+              <span className="hero-cta-meta-chip" aria-label={`${t('configurator.media_type_label', {}, 'Média')} : ${mediaName}`}>
+                <span className="hero-chip-icon" aria-hidden="true"><MediaIcon /></span>
+                <span>{mediaName}</span>
+              </span>
             </span>
           </button>
           <button

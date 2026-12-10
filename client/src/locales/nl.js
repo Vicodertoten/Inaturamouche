@@ -66,8 +66,12 @@ const nl = {
     profile: 'Profiel',
     collection: 'Collectie',
     settings: 'Voorkeuren',
+    quit_game_title: 'Huidig spel verlaten?',
+    quit_game_desc: 'Je voortgang in deze ronde gaat verloren.',
+    quit_game_confirm: 'Verlaten',
   },
   home: {
+    hero_tagline: 'Herken fauna en flora op beeld en geluid',
     resume_failed: 'Kan het spel niet hervatten. De sessie is verlopen.',
     easy_mode: 'Makkelijk',
     easy_mode_description: 'Vier opties, één juist antwoord.',
@@ -719,6 +723,9 @@ const nl = {
     empty: 'Nog geen soorten.',
     play_too: 'Speel ook!',
     link_copied: 'Collectielink gekopieerd!',
+    level_badge: 'Niveau {level}',
+    games_badge: '{count} spellen',
+    encounters_stat: '{correct} / {encounters} ontmoetingen',
   },
   achievements: {
     modal_title: 'Prestatie vrijgespeeld!',

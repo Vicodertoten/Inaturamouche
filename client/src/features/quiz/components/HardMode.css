@@ -82,10 +82,10 @@
 .lives-pill.critical {
   color: var(--error-color);
   border-color: var(--error-color);
-  animation: pulse-red 1.4s ease-in-out infinite;
+  animation: hard-pulse-red 1.4s ease-in-out infinite;
 }
 
-@keyframes pulse-red {
+@keyframes hard-pulse-red {
   0% { box-shadow: 0 0 0 0 rgba(255, 72, 72, 0.5); }
   70% { box-shadow: 0 0 0 14px rgba(255, 72, 72, 0); }
   100% { box-shadow: 0 0 0 0 rgba(255, 72, 72, 0); }

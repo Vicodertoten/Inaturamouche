@@ -36,11 +36,6 @@
   100% { transform: scale(1) rotate(0deg); }
 }
 
-@keyframes achievement-glow {
-  0%, 100% { filter: drop-shadow(0 0 10px rgba(238, 187, 77, 0.5)); }
-  50% { filter: drop-shadow(0 0 20px rgba(238, 187, 77, 0.8)); }
-}
-
 .achievement-modal .modal-title {
   margin: 0;
   font-size: 1.25rem;

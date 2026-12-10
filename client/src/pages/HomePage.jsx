@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useGameData } from '../context/GameContext';
 import { useUser } from '../context/UserContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
@@ -24,7 +24,6 @@ import { copyToClipboard } from '../utils/shareCard';
 import { isOnboardingDone } from '../features/onboarding';
 import HeroZone from './home/HeroZone';
 import PackCatalog from './home/PackCatalog';
-import '../features/configurator/Configurator.css';
 import './HomePage.css';
 
 const OnboardingLazy = lazy(() =>
@@ -77,6 +76,7 @@ function preloadPlayPageModule() {
 
 const HomePage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     startGame, resumeGame, clearSessionFromDB, startReviewMode,
     gameMode, setGameMode, activePackId, setActivePackId, maxQuestions, mediaType,
@@ -286,10 +286,14 @@ const HomePage = () => {
       setCustomPackLabel(null);
       setSavePackName('');
     }
-    /* scroll hero CTA into view after selection */
+    /* Only nudge CTA into view if it is completely off-screen */
     requestAnimationFrame(() => {
       const cta = document.querySelector('.hero-cta--play, .hero-cta--resume');
-      if (cta) cta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!cta) return;
+      const rect = cta.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight) {
+        cta.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     });
   }, [setActivePackId]);
 
@@ -324,6 +328,24 @@ const HomePage = () => {
       setSavedPacksVersion((v) => v + 1);
     });
   }, []);
+
+  /* ── Auto-select freshly imported custom pack from ImportPackPage ── */
+  useEffect(() => {
+    const importedName = location.state?.importedPackName;
+    if (!importedName) return;
+    const match = getSavedPacks().find(
+      (p) => (p.name || '').trim().toLowerCase() === String(importedName).trim().toLowerCase()
+    );
+    if (match) {
+      setActivePackId('custom');
+      setCustomOpen(false);
+      setCustomPackLabel(match.name);
+      setSavePackName(match.name);
+      dispatchCustomFilters({ type: 'RESTORE', payload: match.filters });
+      setSavedPacksVersion((v) => v + 1);
+    }
+    navigate('.', { replace: true, state: null });
+  }, [dispatchCustomFilters, location.state, navigate, setActivePackId]);
   const advancedPanelRef = useRef(null);
   const advancedButtonRef = useRef(null);
   const customPanelRef = useRef(null);
@@ -542,8 +564,8 @@ const HomePage = () => {
         </Suspense>
       )}
 
-      <h1 className="sr-only">
-        {t('seo.home.h1', {}, 'iNaturaQuizz - Quiz nature interactif')}
+      <h1 className="home-hero-tagline">
+        {t('home.hero_tagline', {}, 'Reconnais la faune et la flore par l’image et le son')}
       </h1>
 
       {/* ═══════ HERO ZONE ═══════ */}

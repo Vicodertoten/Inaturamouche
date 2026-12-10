@@ -66,8 +66,12 @@ const fr = {
     profile: 'Profil',
     collection: 'Collection',
     settings: 'Préférences',
+    quit_game_title: 'Quitter la partie en cours ?',
+    quit_game_desc: 'Ta progression sur cette manche sera perdue.',
+    quit_game_confirm: 'Quitter',
   },
   home: {
+    hero_tagline: 'Reconnais la faune et la flore par l’image et le son',
     resume_failed: 'Impossible de reprendre la partie. La session a expiré.',
     easy_mode: 'Facile',
     easy_mode_description: 'Quatre propositions, une bonne réponse.',
@@ -719,6 +723,9 @@ const fr = {
     empty: 'Aucune espèce pour le moment.',
     play_too: 'Jouer aussi !',
     link_copied: 'Lien de collection copié !',
+    level_badge: 'Niveau {level}',
+    games_badge: '{count} parties',
+    encounters_stat: '{correct} / {encounters} rencontres',
   },
   achievements: {
     modal_title: 'Succès débloqué !',

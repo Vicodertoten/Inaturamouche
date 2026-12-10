@@ -16,9 +16,9 @@ import { usePageMeta } from '../hooks/usePageMeta';
 // Use shared icons for consistent desktop/mobile appearance
 const MOBILE_BREAKPOINT_QUERY = '(max-width: 768px)';
 const ReportModal = lazy(() => import('./ReportModal'));
-const HelpCenterModal = lazy(() => import('./HelpCenterModal'));
 const AchievementModal = lazy(() => import('./AchievementModal'));
 const AuthModal = lazy(() => import('./AuthModal'));
+const Modal = lazy(() => import('./Modal'));
 
 const AppLayout = () => {
   const navigate = useNavigate();
@@ -29,18 +29,28 @@ const AppLayout = () => {
   const { t, language } = useLanguage();
   const [isReportVisible, setIsReportVisible] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isQuitConfirmOpen, setIsQuitConfirmOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia(MOBILE_BREAKPOINT_QUERY).matches;
   });
 
   const handleTitleClick = useCallback(() => {
+    if (isGameActive && !isGameOver && location.pathname === '/play') {
+      setIsQuitConfirmOpen(true);
+      return;
+    }
     if (isGameActive || isGameOver) {
       resetToLobby(true);
     }
     navigate('/');
-  }, [isGameActive, isGameOver, navigate, resetToLobby]);
+  }, [isGameActive, isGameOver, location.pathname, navigate, resetToLobby]);
+
+  const handleConfirmQuit = useCallback(() => {
+    setIsQuitConfirmOpen(false);
+    resetToLobby(true);
+    navigate('/');
+  }, [navigate, resetToLobby]);
 
   const handleTitleKeyDown = useCallback((event) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -51,7 +61,6 @@ const AppLayout = () => {
 
   const showReport = useCallback(() => setIsReportVisible(true), []);
   const closeReport = useCallback(() => setIsReportVisible(false), []);
-  const closeHelp = useCallback(() => setIsHelpOpen(false), []);
 
   const showProfile = useCallback(() => {
     if (location.pathname !== '/profile') navigate('/profile');
@@ -195,9 +204,24 @@ const AppLayout = () => {
           <ReportModal onClose={closeReport} />
         </Suspense>
       )}
-      {isHelpOpen && (
+      {isQuitConfirmOpen && (
         <Suspense fallback={null}>
-          <HelpCenterModal isOpen={isHelpOpen} onClose={closeHelp} />
+          <Modal onClose={() => setIsQuitConfirmOpen(false)}>
+            <h3 className="modal-title">
+              {t('nav.quit_game_title', {}, 'Quitter la partie en cours ?')}
+            </h3>
+            <p>
+              {t('nav.quit_game_desc', {}, 'Ta progression sur cette manche sera perdue.')}
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="btn btn--secondary" onClick={() => setIsQuitConfirmOpen(false)}>
+                {t('common.cancel', {}, 'Annuler')}
+              </button>
+              <button type="button" className="btn btn--danger" onClick={handleConfirmQuit}>
+                {t('nav.quit_game_confirm', {}, 'Quitter')}
+              </button>
+            </div>
+          </Modal>
         </Suspense>
       )}
       {achievementQueue[0] && (
@@ -215,9 +239,10 @@ const AppLayout = () => {
       <nav className="main-nav desktop-nav tutorial-main-nav" aria-label={t('nav.main_label', {}, 'Navigation principale')}>
         <div className="main-nav-items">
           <button
-            className="nav-pill nav-elevated tutorial-nav-collection"
+            className={`nav-pill nav-elevated tutorial-nav-collection${location.pathname === '/collection' ? ' nav-pill--active' : ''}`}
             onClick={() => navigate('/collection')}
             aria-label={t('nav.collection_label')}
+            aria-current={location.pathname === '/collection' ? 'page' : undefined}
             title={t('nav.collection_label')}
             type="button"
           >
@@ -225,13 +250,14 @@ const AppLayout = () => {
             <span className="nav-pill-label">{t('nav.collection', {}, 'Collection')}</span>
           </button>
           <button
-            className="profile-button nav-pill nav-elevated tutorial-nav-profile"
+            className={`profile-button nav-pill nav-elevated tutorial-nav-profile${location.pathname === '/profile' ? ' nav-pill--active' : ''}`}
             onClick={showProfile}
             aria-label={
               isAuthenticated
                 ? `${t('nav.profile_label')} (${t('account.status_synced', {}, 'Synchronisé')})`
                 : t('nav.profile_label')
             }
+            aria-current={location.pathname === '/profile' ? 'page' : undefined}
             title={t('nav.profile_label')}
             type="button"
           >

@@ -189,7 +189,7 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--bg-color);
   color: var(--text-color);
-  overflow-x: hidden;
+  overflow-x: clip;
 } 
 
 body {
@@ -232,7 +232,7 @@ h3 {
 button {
   font-family: var(--font-family-main);
 }
-:focus {
+:focus-visible {
   outline: 2px solid var(--accent-color);
   outline-offset: 2px;
 }

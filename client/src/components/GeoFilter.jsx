@@ -14,6 +14,9 @@ function BBoxSelector({ value, onChange }) {
   const drawingRef = useRef(null);
   const boundsRef = useRef(null);
   const cleanupRef = useRef([]);
+  const initialValueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const toBounds = useCallback(
     (sw, ne) =>
@@ -27,14 +30,14 @@ function BBoxSelector({ value, onChange }) {
   const emitChangeFromBounds = useCallback((b) => {
     const sw = b.getSouthWest();
     const ne = b.getNorthEast();
-    onChange({
+    onChangeRef.current({
       mode: "map",
       nelat: +ne.lat.toFixed(6),
       nelng: +ne.lng.toFixed(6),
       swlat: +sw.lat.toFixed(6),
       swlng: +sw.lng.toFixed(6),
     });
-  }, [onChange]);
+  }, []);
 
   const placeHandles = useCallback((b) => {
     const SW = b.getSouthWest();
@@ -71,26 +74,30 @@ function BBoxSelector({ value, onChange }) {
   useEffect(() => {
     if (!map) return;
 
-    const handleIcon = (size = 10, bg = "red") =>
+    const handleIcon = (dotSize = 12, bg = "var(--accent-color, #eebb4d)") =>
       L.divIcon({
         className: "",
-        html: `<div class="bbox-handle" style="width:${size}px;height:${size}px;background:${bg};border:2px solid var(--text-color);border-radius:2px;box-shadow:0 0 2px rgba(0,0,0,.4)"></div>`,
-
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        html: `<div style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:grab;"><div class="bbox-handle" style="width:${dotSize}px;height:${dotSize}px;background:${bg};border:2px solid #1a2015;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.55)"></div></div>`,
       });
     const centerIcon = L.divIcon({
       className: "",
-      html: `<div class="bbox-center" style="width:14px;height:14px;background:rgba(255,0,0,.15);border:2px dashed red;border-radius:4px"></div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+      html: `<div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:move;"><div class="bbox-center" style="width:18px;height:18px;background:rgba(238,187,77,.24);border:2px dashed #eebb4d;border-radius:4px"></div></div>`,
     });
 
+    const initVal = initialValueRef.current;
     let initialBounds = boundsRef.current;
     if (!initialBounds) {
       if (
-        value?.mode === "map" &&
-        [value.swlat, value.swlng, value.nelat, value.nelng].every((v) => v != null)
+        initVal?.mode === "map" &&
+        [initVal.swlat, initVal.swlng, initVal.nelat, initVal.nelng].every((v) => v != null)
       ) {
         initialBounds = toBounds(
-          L.latLng(value.swlat, value.swlng),
-          L.latLng(value.nelat, value.nelng)
+          L.latLng(initVal.swlat, initVal.swlng),
+          L.latLng(initVal.nelat, initVal.nelng)
         );
       } else {
         const c = map.getCenter();
@@ -101,7 +108,7 @@ function BBoxSelector({ value, onChange }) {
       }
     }
 
-    const rect = L.rectangle(initialBounds, { color: "red", weight: 2, interactive: true }).addTo(map);
+    const rect = L.rectangle(initialBounds, { color: "#eebb4d", weight: 2, fillOpacity: 0.12, interactive: true }).addTo(map);
     rectRef.current = rect;
     cleanupRef.current.push(() => rect.remove());
 
@@ -235,7 +242,7 @@ function BBoxSelector({ value, onChange }) {
       drawingRef.current = null;
       boundsRef.current = null;
     };
-  }, [map, setBounds, toBounds, value]);
+  }, [map, setBounds, toBounds]);
 
   useEffect(() => {
     if (value?.mode !== "map") return;

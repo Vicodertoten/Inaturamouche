@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import CollectionService, { MASTERY_NAMES } from '../services/CollectionService';
 import './SpeciesDetailModal.css';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getTaxonDetails } from '../services/api';
 import { toSafeHttpUrl } from '../utils/mediaUtils';
-import { buildResponsiveSrcSet, getTaxonResponsiveImageUrls } from '../utils/imageUtils';
+import { buildResponsiveSrcSet, getTaxonResponsiveImageUrls, isR2MediaUrl } from '../utils/imageUtils';
+import { debugError, debugWarn } from '../utils/logger';
 
 const MasteryBadge = ({ level }) => {
   if (level === 0) return null;
@@ -19,12 +20,12 @@ const fetchWikipediaSummary = async (scientificName, language = 'en') => {
   try {
     const lang = language || 'en';
     const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(scientificName)}`;
-    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('Wikipedia API request failed');
     const data = await response.json();
     return data.extract;
   } catch (error) {
-    console.error("Failed to fetch from Wikipedia:", error);
+    debugWarn('Failed to fetch from Wikipedia:', error);
     return null;
   }
 };
@@ -39,16 +40,36 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
   const [similarSpecies, setSimilarSpecies] = useState([]);
   const [loadingSimilar, setLoadingSimilar] = useState(false);
 
+  const closeButtonRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
+  // Body scroll lock + Escape key + focus restore
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
+    previousFocusRef.current = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, []);
 
-  // Load species detail on mount
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    requestAnimationFrame(() => {
+      closeButtonRef.current?.focus();
+    });
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousFocusRef.current?.focus?.();
+    };
+  }, [onClose]);
+
+  // Local-first load: render Dexie data immediately, enrich silently in background
   useEffect(() => {
     let isMounted = true;
     const load = async () => {
@@ -67,45 +88,68 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
           return;
         }
 
-        let localizedTaxon = null;
-        try {
-          localizedTaxon = await getTaxonDetails(taxonId, language);
-        } catch (err) {
-          console.warn('Failed to fetch localized taxon details:', err);
-        }
-
-        const mergedTaxon = localizedTaxon || result.taxon;
-        const mergedAncestors = localizedTaxon?.ancestors || result.ancestors || [];
-
-        setDetail({ ...result, taxon: mergedTaxon, ancestors: mergedAncestors });
+        // 1. Show local Dexie record immediately (0ms network wait)
+        setDetail({
+          ...result,
+          taxon: result.taxon,
+          ancestors: result.ancestors || [],
+        });
         setLoading(false);
 
-        // Fetch similar species
+        // 2. Load similar species & description in parallel with silent localization refresh
         setLoadingSimilar(true);
-        const similar = await CollectionService.getSimilarSpecies(taxonId, result.ancestors);
-        if (isMounted) {
-          setSimilarSpecies(similar);
-          setLoadingSimilar(false);
-        }
+        const similarPromise = CollectionService.getSimilarSpecies(taxonId, result.ancestors)
+          .then((similar) => {
+            if (isMounted) setSimilarSpecies(similar);
+          })
+          .catch((err) => debugWarn('Failed to load similar species:', err))
+          .finally(() => {
+            if (isMounted) setLoadingSimilar(false);
+          });
 
-        // Prepare description
-        if (mergedTaxon.description) {
-          setDescription(mergedTaxon.description);
+        const localizedPromise = getTaxonDetails(taxonId, language, { silent: true })
+          .then((localizedTaxon) => {
+            if (!isMounted || !localizedTaxon) return result.taxon;
+            const mergedTaxon = {
+              ...result.taxon,
+              ...localizedTaxon,
+              default_photo: localizedTaxon.default_photo || result.taxon.default_photo,
+              description: localizedTaxon.description || result.taxon.description,
+            };
+            const mergedAncestors = localizedTaxon.ancestors?.length
+              ? localizedTaxon.ancestors
+              : result.ancestors || [];
+            setDetail((prev) =>
+              prev ? { ...prev, taxon: mergedTaxon, ancestors: mergedAncestors } : prev
+            );
+            return mergedTaxon;
+          })
+          .catch((err) => {
+            debugWarn('Failed to fetch localized taxon details:', err);
+            return result.taxon;
+          });
+
+        const resolvedTaxon = await localizedPromise;
+        if (!isMounted) return;
+
+        if (resolvedTaxon?.description) {
+          setDescription(resolvedTaxon.description);
         } else {
           setDescription(t('common.loading'));
-          const summary = await fetchWikipediaSummary(mergedTaxon.name, language);
+          const summary = await fetchWikipediaSummary(resolvedTaxon?.name || result.taxon.name, language);
           if (isMounted) {
             if (summary) {
               setDescription(summary);
-              // Cache it
               CollectionService.updateTaxonDescription(taxonId, summary);
             } else {
               setDescription(t('species.no_description'));
             }
           }
         }
+
+        await similarPromise;
       } catch (err) {
-        console.error('Failed to load species detail:', err);
+        debugError('Failed to load species detail:', err);
         if (isMounted) {
           setError(err.message);
           setLoading(false);
@@ -118,11 +162,27 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
     };
   }, [taxonId, t, language]);
 
+  const closeLabel = t('common.close', {}, 'Fermer');
+
   if (loading) {
     return (
       <div className="species-modal-overlay" onClick={onClose}>
-        <div className="species-modal-content" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-          <button type="button" className="species-modal-close-button" onClick={onClose}>&times;</button>
+        <div
+          className="species-modal-content"
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('common.loading')}
+        >
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="species-modal-close-button"
+            onClick={onClose}
+            aria-label={closeLabel}
+          >
+            &times;
+          </button>
           <div className="species-modal-body species-modal-body--state">
             <p>{t('common.loading')}</p>
           </div>
@@ -134,8 +194,22 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
   if (error || !detail) {
     return (
       <div className="species-modal-overlay" onClick={onClose}>
-        <div className="species-modal-content" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-          <button type="button" className="species-modal-close-button" onClick={onClose}>&times;</button>
+        <div
+          className="species-modal-content"
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('errors.title')}
+        >
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="species-modal-close-button"
+            onClick={onClose}
+            aria-label={closeLabel}
+          >
+            &times;
+          </button>
           <div className="species-modal-body species-modal-body--state">
             <p className="error-message">{t('errors.title')}: {error || t('errors.generic')}</p>
           </div>
@@ -163,8 +237,22 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
 
   return (
     <div className="species-modal-overlay" onClick={onClose}>
-      <div className="species-modal-content" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={taxon.name}>
-        <button type="button" className="species-modal-close-button" onClick={onClose}>&times;</button>
+      <div
+        className="species-modal-content"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="species-modal-heading"
+      >
+        <button
+          ref={closeButtonRef}
+          type="button"
+          className="species-modal-close-button"
+          onClick={onClose}
+          aria-label={closeLabel}
+        >
+          &times;
+        </button>
 
         <header className="species-modal-header">
           {headerImage && (
@@ -174,15 +262,15 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
               sizes="(max-width: 768px) 100vw, 720px"
               alt={taxon.name}
               className="species-modal-header-image"
-              loading="lazy"
+              crossOrigin={isR2MediaUrl(headerImage) ? 'anonymous' : undefined}
               decoding="async"
             />
           )}
           <div className="species-modal-header-overlay">
             <div className="species-modal-title">
-              <h1 className="common-name">
+              <h2 id="species-modal-heading" className="common-name">
                 {taxon.preferred_common_name || taxon.name}
-              </h1>
+              </h2>
               <p className="scientific-name">{taxon.name}</p>
             </div>
             <MasteryBadge level={masteryLevel} />
@@ -190,20 +278,35 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
         </header>
 
         <div className="species-modal-body">
-          <div className="species-tabs">
+          <div className="species-tabs" role="tablist" aria-label={taxon.preferred_common_name || taxon.name}>
             <button
+              type="button"
+              role="tab"
+              id="species-tab-stats"
+              aria-selected={activeTab === 'stats'}
+              aria-controls="species-panel-stats"
               className={`species-tab-button ${activeTab === 'stats' ? 'active' : ''}`}
               onClick={() => setActiveTab('stats')}
             >
               {t('species.tabs.stats')}
             </button>
             <button
+              type="button"
+              role="tab"
+              id="species-tab-encyclopedia"
+              aria-selected={activeTab === 'encyclopedia'}
+              aria-controls="species-panel-encyclopedia"
               className={`species-tab-button ${activeTab === 'encyclopedia' ? 'active' : ''}`}
               onClick={() => setActiveTab('encyclopedia')}
             >
               {t('species.tabs.encyclopedia')}
             </button>
             <button
+              type="button"
+              role="tab"
+              id="species-tab-taxonomy"
+              aria-selected={activeTab === 'taxonomy'}
+              aria-controls="species-panel-taxonomy"
               className={`species-tab-button ${activeTab === 'taxonomy' ? 'active' : ''}`}
               onClick={() => setActiveTab('taxonomy')}
             >
@@ -212,7 +315,12 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
           </div>
 
           {activeTab === 'stats' && stats && (
-            <div className="species-tab-content">
+            <div
+              id="species-panel-stats"
+              role="tabpanel"
+              aria-labelledby="species-tab-stats"
+              className="species-tab-content"
+            >
               <div className="stat-grid">
                 <div className="stat-item">
                   <div className="label">{t('species.stats.first_encounter')}</div>
@@ -243,7 +351,12 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
           )}
 
           {activeTab === 'encyclopedia' && (
-            <div className="species-tab-content">
+            <div
+              id="species-panel-encyclopedia"
+              role="tabpanel"
+              aria-labelledby="species-tab-encyclopedia"
+              className="species-tab-content"
+            >
               <div className="encyclopedia-content">
                 <p>{description}</p>
               </div>
@@ -271,7 +384,12 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
           )}
 
           {activeTab === 'taxonomy' && (
-            <div className="species-tab-content">
+            <div
+              id="species-panel-taxonomy"
+              role="tabpanel"
+              aria-labelledby="species-tab-taxonomy"
+              className="species-tab-content"
+            >
               <div className="similar-species-content">
                 {loadingSimilar ? (
                   <p className="loading-text">{t('species.similar.finding')}</p>
@@ -291,6 +409,7 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
                               sizes="(max-width: 768px) 45vw, 180px"
                               alt={species.name}
                               className="similar-species-image"
+                              crossOrigin={isR2MediaUrl(speciesImage) ? 'anonymous' : undefined}
                               loading="lazy"
                               decoding="async"
                             />

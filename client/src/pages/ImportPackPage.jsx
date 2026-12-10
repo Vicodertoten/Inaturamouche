@@ -131,7 +131,10 @@ const ImportPackPage = () => {
             📥 {t('pack_share.import_btn', {}, 'Importer ce pack')}
           </button>
         ) : (
-          <button className="btn btn--primary" onClick={() => navigate('/')}>
+          <button
+            className="btn btn--primary"
+            onClick={() => navigate('/', { state: { importedPackName: packName } })}
+          >
             🎮 {t('pack_share.play_now', {}, 'Jouer maintenant')}
           </button>
         )}

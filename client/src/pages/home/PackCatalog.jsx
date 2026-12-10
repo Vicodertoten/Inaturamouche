@@ -101,16 +101,15 @@ function PackCatalog({
                     <div className="pack-card-info">
                       <span className="pack-card-title">{sp.name}</span>
                     </div>
-                    <span
-                      className="pack-card-delete"
-                      onClick={(e) => handleDeleteSavedPack(e, sp)}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={t('pack_share.delete', {}, 'Supprimer')}
-                      onKeyDown={(e) => { if (e.key === 'Enter') handleDeleteSavedPack(e, sp); }}
-                    >
-                      <DeleteIcon />
-                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pack-card-delete"
+                    onClick={(e) => handleDeleteSavedPack(e, sp)}
+                    aria-label={t('pack_share.delete', {}, 'Supprimer')}
+                    title={t('pack_share.delete', {}, 'Supprimer')}
+                  >
+                    <DeleteIcon />
                   </button>
                 </div>
               );
