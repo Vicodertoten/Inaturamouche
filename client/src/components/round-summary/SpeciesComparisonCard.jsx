@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getSizedImageUrl, isR2MediaUrl } from '../../utils/imageUtils';
 
 const INaturalistLink = ({ href, label }) => (
@@ -48,6 +48,7 @@ export const SpeciesAnswerCard = ({
   cardClassName,
   title,
   imageUrl,
+  fallbackImageUrl = null,
   primaryName,
   secondaryName,
   inaturalistUrl,
@@ -56,31 +57,77 @@ export const SpeciesAnswerCard = ({
   wikiLabel,
   statusPills = null,
 }) => {
+  const imgRef = useRef(null);
+  const [useFallback, setUseFallback] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  useEffect(() => {
-    setImgLoaded(false);
-    setImgError(false);
-  }, [imageUrl]);
+  const primaryMediumUrl = imageUrl ? getSizedImageUrl(imageUrl, 'medium') : null;
+  const fallbackMediumUrl = fallbackImageUrl ? getSizedImageUrl(fallbackImageUrl, 'medium') : null;
+  const activeUrl = useFallback
+    ? fallbackMediumUrl && fallbackMediumUrl !== primaryMediumUrl
+      ? fallbackMediumUrl
+      : null
+    : primaryMediumUrl || fallbackMediumUrl;
+  const smallUrl = activeUrl ? getSizedImageUrl(activeUrl, 'small') : null;
+  const r2Source = activeUrl ? isR2MediaUrl(activeUrl) : false;
 
-  const mediumUrl = imageUrl ? getSizedImageUrl(imageUrl, 'medium') : null;
-  const smallUrl = imageUrl ? getSizedImageUrl(imageUrl, 'small') : null;
-  const r2Source = mediumUrl ? isR2MediaUrl(mediumUrl) : false;
+  useEffect(() => {
+    setUseFallback(false);
+    setImgError(false);
+    setImgLoaded(false);
+  }, [imageUrl, fallbackImageUrl]);
+
+  // Immediately mark already-cached/decoded images as loaded so skeleton never freezes
+  useEffect(() => {
+    if (!activeUrl) return undefined;
+    const el = imgRef.current;
+    if (el && el.complete) {
+      if (el.naturalWidth > 0) {
+        setImgLoaded(true);
+        return undefined;
+      }
+      if (!useFallback && fallbackMediumUrl && fallbackMediumUrl !== primaryMediumUrl) {
+        setUseFallback(true);
+        return undefined;
+      }
+      setImgError(true);
+      return undefined;
+    }
+
+    // Safety guard: never allow an infinite skeleton even if browser omits onLoad
+    const guardTimer = setTimeout(() => {
+      const node = imgRef.current;
+      if (node && node.complete && node.naturalWidth > 0) {
+        setImgLoaded(true);
+      }
+    }, 1500);
+    return () => clearTimeout(guardTimer);
+  }, [activeUrl, useFallback, fallbackMediumUrl, primaryMediumUrl]);
+
+  const handleImageError = () => {
+    if (!useFallback && fallbackMediumUrl && fallbackMediumUrl !== primaryMediumUrl) {
+      setUseFallback(true);
+      setImgLoaded(false);
+      return;
+    }
+    setImgError(true);
+  };
 
   return (
     <div className={cardClassName}>
       <h3 className="answer-card-title">{title}</h3>
       <div className="answer-card-body">
         <div className="answer-image-wrapper">
-          {mediumUrl && !imgError ? (
+          {activeUrl && !imgError ? (
             <>
               {!imgLoaded && <div className="answer-image-skeleton" aria-hidden="true" />}
               <img
-                src={mediumUrl}
+                ref={imgRef}
+                src={activeUrl}
                 srcSet={
-                  smallUrl && smallUrl !== mediumUrl
-                    ? `${smallUrl} 300w, ${mediumUrl} 600w`
+                  smallUrl && smallUrl !== activeUrl
+                    ? `${smallUrl} 300w, ${activeUrl} 600w`
                     : undefined
                 }
                 sizes="(max-width: 768px) 120px, 200px"
@@ -89,7 +136,7 @@ export const SpeciesAnswerCard = ({
                 decoding="async"
                 {...(r2Source ? { crossOrigin: 'anonymous' } : {})}
                 onLoad={() => setImgLoaded(true)}
-                onError={() => setImgError(true)}
+                onError={handleImageError}
               />
             </>
           ) : (

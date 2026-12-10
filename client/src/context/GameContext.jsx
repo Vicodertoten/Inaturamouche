@@ -48,6 +48,8 @@ export function GameProvider({ children }) {
 
   useGameProfileSync({
     profile,
+    isGameActive: gameSession.isGameActive,
+    isGameOver: gameSession.isGameOver,
     setHasPermanentShield,
     setInitialSessionXP,
   });

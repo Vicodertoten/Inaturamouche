@@ -678,6 +678,10 @@ const en = {
     species_added: 'species added to your field guide',
     species_added_to_collection: 'species added to your collection',
     achievements_unlocked: 'Achievements Unlocked',
+    filter_all: 'All',
+    filter_missed: 'To review',
+    filter_found: 'Recognized',
+    inspect_species: 'Inspect species',
   },
   share: {
     share_result: 'Share my recap',

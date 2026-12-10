@@ -78,11 +78,11 @@ describe('Lot 4B fixes', () => {
     getTaxonDetailsMock.mockReset();
   });
 
-  it('EndScreen renders Hero Score header and deterministic confetti pieces with position/duration', async () => {
+  it('EndScreen renders Hero Score header and deterministic confetti pieces on level-up', async () => {
     vi.useFakeTimers();
-    const { container } = render(
+    const { container, unmount } = render(
       <EndScreen
-        score={80}
+        score={320}
         sessionCorrectSpecies={[1, 2, 3, 4]}
         sessionSpeciesData={[
           { id: 1, name: 'Turdus merula', preferred_common_name: 'Merle noir' },
@@ -93,7 +93,7 @@ describe('Lot 4B fixes', () => {
         ]}
         onRestart={vi.fn()}
         onReturnHome={vi.fn()}
-        profile={{ xp: 180, stats: { gamesPlayed: 2, speciesMastery: {} } }}
+        profile={{ xp: 420, stats: { gamesPlayed: 2, speciesMastery: {} } }}
         activePackId="belgium_birds"
         gameMode="easy"
         maxQuestions={5}
@@ -111,6 +111,7 @@ describe('Lot 4B fixes', () => {
     expect(pieces[0].style.left).toMatch(/%$/);
     expect(pieces[0].style.animationDuration).toMatch(/s$/);
 
+    unmount();
     vi.useRealTimers();
   });
 

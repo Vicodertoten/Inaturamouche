@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useUser } from '../context/UserContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
@@ -17,7 +16,6 @@ import { BarChartIcon, LinkIcon } from '../components/UiIcons';
 import '../components/ProfileModal.css';
 
 const ProfilePage = () => {
-  const navigate = useNavigate();
   const { profile, refreshProfile, updateProfile } = useUser();
   const { isAuthenticated } = useAuth();
   const { t } = useLanguage();
@@ -56,14 +54,6 @@ const ProfilePage = () => {
     profile?.stats?.hardQuestionsAnswered,
   ]);
 
-  const handleBack = useCallback(() => {
-    const historyState = window.history.state || {};
-    const canGoBack =
-      typeof historyState.idx === 'number' ? historyState.idx > 0 : window.history.length > 1;
-    if (canGoBack) navigate(-1);
-    else navigate('/', { replace: true });
-  }, [navigate]);
-
   const confirmResetProfile = useCallback(() => {
     resetProfile();
     refreshProfile();
@@ -99,10 +89,6 @@ const ProfilePage = () => {
     <div className="screen profile-screen">
       <h1 className="sr-only">{t('profile.title')}</h1>
       <div className="profile-modal profile-page-card profile-dashboard">
-        <button className="back-button" onClick={handleBack} aria-label={t('profile.back')}>
-          {t('profile.back')}
-        </button>
-
         <ProfileHero profile={profile} onEdit={() => setIsConfiguratorOpen(true)} />
 
         {/* ── Tabs ── */}

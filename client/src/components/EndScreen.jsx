@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import XPProgressBar from './XPProgressBar';
 import ShareButtons from './ShareButtons';
 import { getLevelFromXp, getXpForLevel } from '../utils/scoring';
@@ -9,9 +9,12 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePacks } from '../context/PacksContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { notify } from '../services/notifications';
-
-import { toSafeHttpUrl } from '../utils/mediaUtils';
+import { getRarityInfoForTaxon, RARITY_TIERS } from '../utils/rarityUtils';
+import { getTaxonResponsiveImageUrls, isR2MediaUrl } from '../utils/imageUtils';
+import { LeafMarkIcon } from './UiIcons';
 import './EndScreen.css';
+
+const SpeciesDetailModal = lazy(() => import('./SpeciesDetailModal'));
 
 const IconBase = ({ className, children }) => (
   <svg
@@ -195,12 +198,22 @@ const EndScreen = ({
     return { totalBase, totalStreak, totalRarity, totalScientificBonus, total };
   }, [sessionSpeciesData]);
 
-  // Session XP: prefer the precise breakdown total, fall back to profile diff or score
-  const profileDiff = Math.max(0, (profile?.xp || 0) - (initialSessionXP || 0));
-  const sessionXPGained = xpBreakdown?.total || Math.max(score || 0, profileDiff);
-  // Visual current XP is initial + session gain to force the progress animation
-  const currentXP = (initialSessionXP || 0) + sessionXPGained;
-  const startLevel = getLevelFromXp(initialSessionXP || 0);
+  // Session XP: prefer the precise breakdown total, fall back to score
+  const profileXP = Math.max(0, Number(profile?.xp) || 0);
+  const rawInitialXP =
+    initialSessionXP !== null && initialSessionXP !== undefined && Number.isFinite(Number(initialSessionXP))
+      ? Math.max(0, Number(initialSessionXP))
+      : null;
+  const profileDiff = rawInitialXP !== null ? Math.max(0, profileXP - rawInitialXP) : 0;
+  const sessionXPGained = xpBreakdown?.total || Math.max(Number(score) || 0, profileDiff);
+  // Single source of truth: profile.xp already includes session XP (never double-add!)
+  const currentXP =
+    profileXP > 0 ? profileXP : Math.max(0, (rawInitialXP || 0) + sessionXPGained);
+  const sessionStartXP =
+    rawInitialXP !== null && rawInitialXP < currentXP
+      ? rawInitialXP
+      : Math.max(0, currentXP - sessionXPGained);
+  const startLevel = getLevelFromXp(sessionStartXP);
   const endLevel = getLevelFromXp(currentXP);
   const currentLevelFloorXp = getXpForLevel(endLevel);
   const nextLevelXp = getXpForLevel(endLevel + 1);
@@ -210,27 +223,16 @@ const EndScreen = ({
   const leveledUp = sessionXPGained > 0 && endLevel > startLevel;
   const hasXpDetails = Boolean(xpBreakdown || leveledUp);
 
-  // Callback pour les level-ups détectés lors de l'animation XP
-  const handleLevelUp = (newLevel) => {
-    notify(t('notifications.level_up', { level: newLevel }, `Niveau ${newLevel} atteint!`), {
-      type: 'success',
-      duration: 4000,
-    });
-  };
-
   useEffect(() => {
     rewardTimersRef.current.forEach((timerId) => clearTimeout(timerId));
     rewardTimersRef.current = [];
 
     if (sessionRewards && sessionRewards.length > 0) {
       sessionRewards.forEach((reward, index) => {
+        if (reward.type !== 'NEW_SPECIES') return;
         const timerId = setTimeout(() => {
-          if (reward.type === 'NEW_SPECIES') {
-            notify(t('notifications.new_species', { name: reward.name }), { type: 'success', duration: 4000 });
-          } else if (reward.type === 'LEVEL_UP') {
-            notify(t('notifications.level_up', { level: reward.level, name: reward.name }), { type: 'success', duration: 5000 });
-          }
-        }, index * 1200 + 500); // Stagger notifications
+          notify(t('notifications.new_species', { name: reward.name }), { type: 'success', duration: 4000 });
+        }, index * 1200 + 500);
         rewardTimersRef.current.push(timerId);
       });
     }
@@ -242,13 +244,16 @@ const EndScreen = ({
 
   const [showConfetti, setShowConfetti] = useState(false);
   const [showXpDetails, setShowXpDetails] = useState(false);
+  const [speciesFilter, setSpeciesFilter] = useState('all'); // 'all' | 'missed' | 'found'
+  const [selectedSpeciesId, setSelectedSpeciesId] = useState(null);
 
   const totalQuestionsCount = sessionSpeciesData.length;
   const correctQuestionsCount = sessionCorrectSpecies.length;
   const accuracyPercent = totalQuestionsCount > 0
     ? Math.round((correctQuestionsCount / totalQuestionsCount) * 100)
     : 0;
-  const shouldCelebrate = leveledUp || accuracyPercent >= 50;
+  // Celebrate with confetti ONLY when the player levels up
+  const shouldCelebrate = leveledUp;
 
   useEffect(() => {
     if (!shouldCelebrate) return undefined;
@@ -272,16 +277,38 @@ const EndScreen = ({
     [sessionCorrectSpecies]
   );
 
+  // Deduplicate species seen multiple times & show missed species first for faster learning
   const sortedSpecies = useMemo(() => {
-    return [...sessionSpeciesData].sort((a, b) => {
+    const uniqueById = new Map();
+    for (const sp of sessionSpeciesData) {
+      if (!sp?.id) continue;
+      uniqueById.set(String(sp.id), sp);
+    }
+    return Array.from(uniqueById.values()).sort((a, b) => {
       const aFound = correctSpeciesSet.has(String(a.id));
       const bFound = correctSpeciesSet.has(String(b.id));
       if (aFound === bFound) {
-        return a.name.localeCompare(b.name);
+        return (a.name || '').localeCompare(b.name || '');
       }
-      return aFound ? -1 : 1;
+      return aFound ? 1 : -1;
     });
   }, [sessionSpeciesData, correctSpeciesSet]);
+
+  const missedSpeciesCount = useMemo(
+    () => sortedSpecies.filter((sp) => !correctSpeciesSet.has(String(sp.id))).length,
+    [sortedSpecies, correctSpeciesSet]
+  );
+  const foundSpeciesCount = sortedSpecies.length - missedSpeciesCount;
+
+  const visibleSpecies = useMemo(() => {
+    if (speciesFilter === 'missed') {
+      return sortedSpecies.filter((sp) => !correctSpeciesSet.has(String(sp.id)));
+    }
+    if (speciesFilter === 'found') {
+      return sortedSpecies.filter((sp) => correctSpeciesSet.has(String(sp.id)));
+    }
+    return sortedSpecies;
+  }, [sortedSpecies, speciesFilter, correctSpeciesSet]);
 
   // Calculer le nombre de nouvelles découvertes
   const newDiscoveries = useMemo(() => {
@@ -299,7 +326,7 @@ const EndScreen = ({
     return primary || '';
   }, [sessionCorrectSpecies.length, sessionSpeciesData, correctSpeciesSet, getTaxonDisplayNames]);
 
-  const [showSpeciesList, setShowSpeciesList] = useState(false);
+  const [showSpeciesList, setShowSpeciesList] = useState(true);
   const packName = useMemo(() => {
     const pack = packs?.find((p) => p.id === activePackId);
     return pack?.titleKey ? t(pack.titleKey) : '';
@@ -419,12 +446,11 @@ const EndScreen = ({
                   <div className="xp-bar-progress-shell">
                     <XPProgressBar
                       currentXP={currentXP}
-                      startXP={initialSessionXP || 0}
+                      startXP={sessionStartXP}
                       recentXPGain={0}
                       showDetailed={false}
                       animate={true}
                       size="default"
-                      onLevelUp={handleLevelUp}
                     />
                   </div>
                   <span className="xp-bar-toggle-hint">
@@ -456,12 +482,11 @@ const EndScreen = ({
                   <div className="xp-bar-progress-shell">
                     <XPProgressBar
                       currentXP={currentXP}
-                      startXP={initialSessionXP || 0}
+                      startXP={sessionStartXP}
                       recentXPGain={0}
                       showDetailed={false}
                       animate={true}
                       size="default"
-                      onLevelUp={handleLevelUp}
                     />
                   </div>
                 </div>
@@ -540,12 +565,12 @@ const EndScreen = ({
           )}
         </div>
 
-        {/* 3. Liste des espèces rencontrées (repliable) */}
+        {/* 3. Espèces rencontrées (cartes illustrées + filtres + fiche espèce) */}
         {sortedSpecies.length > 0 && (
           <div className="species-details-section">
-            <button 
+            <button
               className="species-toggle-button"
-              onClick={() => setShowSpeciesList(!showSpeciesList)}
+              onClick={() => setShowSpeciesList((prev) => !prev)}
               type="button"
               aria-expanded={showSpeciesList}
             >
@@ -562,71 +587,132 @@ const EndScreen = ({
                 )}
               </span>
             </button>
-            
-            {showSpeciesList && (
-              <ul className="species-list">
-                {sortedSpecies.map((sp) => {
-                  const isFound = correctSpeciesSet.has(String(sp.id));
-                  const { primary, secondary } = getTaxonDisplayNames(sp);
-                  const isNewDiscovery = isFound && profile?.stats?.speciesMastery?.[sp.id]?.correct === 1;
-                  const safeInaturalistUrl = toSafeHttpUrl(sp.inaturalist_url);
-                  const safeWikipediaUrl = toSafeHttpUrl(sp.wikipedia_url);
 
-                  return (
-                    <li
-                      key={sp.id}
-                      className={`species-item ${isFound ? 'found' : 'missed'}`}
+            {showSpeciesList && (
+              <>
+                {missedSpeciesCount > 0 && foundSpeciesCount > 0 && (
+                  <div className="species-filter-bar" role="tablist" aria-label={t('end.species_seen', {}, 'Espèces rencontrées')}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={speciesFilter === 'all'}
+                      className={`species-filter-chip${speciesFilter === 'all' ? ' is-active' : ''}`}
+                      onClick={() => setSpeciesFilter('all')}
                     >
-                      <div className="species-info">
-                        <div>
-                          {primary && <span className="species-common">{primary}</span>}
-                          {secondary && <em>{secondary}</em>}
-                        </div>
-                        {isNewDiscovery && <span className="discovery-badge">{t('end.new_discovery')}</span>}
-                      </div>
-                      <div className="species-links">
-                        <span
-                          className={`species-status ${isFound ? 'found' : 'missed'}`}
-                          aria-label={isFound ? t('end.status.correct') : t('end.status.incorrect')}
+                      {t('end.filter_all', {}, 'Toutes')} ({sortedSpecies.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={speciesFilter === 'missed'}
+                      className={`species-filter-chip species-filter-chip--missed${speciesFilter === 'missed' ? ' is-active' : ''}`}
+                      onClick={() => setSpeciesFilter('missed')}
+                    >
+                      {t('end.filter_missed', {}, 'À revoir')} ({missedSpeciesCount})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={speciesFilter === 'found'}
+                      className={`species-filter-chip species-filter-chip--found${speciesFilter === 'found' ? ' is-active' : ''}`}
+                      onClick={() => setSpeciesFilter('found')}
+                    >
+                      {t('end.filter_found', {}, 'Reconnues')} ({foundSpeciesCount})
+                    </button>
+                  </div>
+                )}
+
+                <ul className="species-list">
+                  {visibleSpecies.map((sp) => {
+                    const isFound = correctSpeciesSet.has(String(sp.id));
+                    const { primary, secondary } = getTaxonDisplayNames(sp);
+                    const isNewDiscovery = isFound && profile?.stats?.speciesMastery?.[sp.id]?.correct === 1;
+                    const thumbUrls = getTaxonResponsiveImageUrls(sp);
+                    const thumbSrc = thumbUrls.small || thumbUrls.square || thumbUrls.medium || '';
+                    const rarityInfo = getRarityInfoForTaxon(sp);
+                    const showRarity =
+                      rarityInfo &&
+                      rarityInfo.tier !== RARITY_TIERS.UNKNOWN &&
+                      rarityInfo.tier !== RARITY_TIERS.COMMON;
+                    const conservation = rarityInfo?.conservation;
+                    const showIucn = conservation && ['CR', 'EN', 'VU', 'NT'].includes(conservation.code);
+
+                    return (
+                      <li
+                        key={sp.id}
+                        className={`species-item ${isFound ? 'found' : 'missed'}`}
+                      >
+                        <button
+                          type="button"
+                          className="species-item-button"
+                          onClick={() => setSelectedSpeciesId(Number(sp.id))}
+                          aria-label={`${primary || sp.name} — ${t('end.inspect_species', {}, 'Voir la fiche')}`}
                         >
-                          {isFound ? (
-                            <CheckCircleIcon className="species-status-icon" />
-                          ) : (
-                            <XCircleIcon className="species-status-icon" />
-                          )}
-                        </span>
-                        <div className="external-links-container">
-                          {safeInaturalistUrl && (
-                            <a
-                              href={safeInaturalistUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="external-link"
+                          <div className="species-thumb-wrap">
+                            {thumbSrc ? (
+                              <img
+                                src={thumbSrc}
+                                alt={primary || sp.name}
+                                className="species-thumb"
+                                loading="lazy"
+                                decoding="async"
+                                crossOrigin={isR2MediaUrl(thumbSrc) ? 'anonymous' : undefined}
+                              />
+                            ) : (
+                              <span className="species-thumb species-thumb--fallback" aria-hidden="true">
+                                <LeafMarkIcon size="1.15rem" />
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="species-info">
+                            <div className="species-names">
+                              {primary && <span className="species-common">{primary}</span>}
+                              {secondary && <em className="species-sci">{secondary}</em>}
+                            </div>
+                            {(isNewDiscovery || showRarity || showIucn) && (
+                              <div className="species-badges-row">
+                                {isNewDiscovery && (
+                                  <span className="discovery-badge">{t('end.new_discovery')}</span>
+                                )}
+                                {showRarity && (
+                                  <span className={`rarity-pill rarity-pill--${rarityInfo.tier}`}>
+                                    {t(`rarity.${rarityInfo.tier}`, {}, rarityInfo.label)}
+                                  </span>
+                                )}
+                                {showIucn && (
+                                  <span className={`iucn-pill iucn-pill--${conservation.code.toLowerCase()}`}>
+                                    {conservation.code}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="species-row-trailing">
+                            <span
+                              className={`species-status ${isFound ? 'found' : 'missed'}`}
+                              aria-label={isFound ? t('end.status.correct') : t('end.status.incorrect')}
                             >
-                              {t('end.links.inaturalist')}
-                            </a>
-                          )}
-                          {safeWikipediaUrl && (
-                            <a
-                              href={safeWikipediaUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="external-link"
-                            >
-                              {t('end.links.wikipedia')}
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                              {isFound ? (
+                                <CheckCircleIcon className="species-status-icon" />
+                              ) : (
+                                <XCircleIcon className="species-status-icon" />
+                              )}
+                            </span>
+                            <ChevronRightIcon className="species-inspect-chevron" />
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </div>
         )}
 
-        {/* 3. Achievements débloqués */}
+        {/* 4. Achievements débloqués */}
         {newlyUnlocked.length > 0 && (
           <div className="achievements-section">
             <h3 className="section-title section-title-with-icon">
@@ -652,23 +738,6 @@ const EndScreen = ({
             </ul>
           </div>
         )}
-
-        <div className="end-actions">
-          {/* Share & Challenge */}
-          <ShareButtons
-            score={sessionCorrectSpecies.length}
-            total={sessionSpeciesData.length}
-            packName={packName}
-            topSpecies={topSpeciesName}
-            isDaily={isDailyChallenge}
-            mode={gameMode === 'hard' ? t('config.mode_hard', {}, 'Difficile') : t('config.mode_easy', {}, 'Facile')}
-            shareUrl={shareResultsUrl}
-            activePackId={activePackId}
-            gameMode={gameMode}
-            maxQuestions={maxQuestions}
-            mediaType={mediaType}
-          />
-        </div>
 
         {showSyncPrompt && (
           <div className="end-sync-banner" role="region" aria-label={t('account.section_title', {}, 'Synchronisation cloud')}>
@@ -697,15 +766,46 @@ const EndScreen = ({
           </div>
         )}
 
-        <div className="end-actions end-nav-actions">
-          {!isDailyChallenge && (
-            <button onClick={onRestart} className="btn btn--primary">
-              {t('common.replay')}
+        {/* 5. Footer actions: 2-tier hierarchy (Primary Play/Home + Compact Social row) */}
+        <footer className="end-footer-actions">
+          <div className="end-actions end-nav-actions end-primary-actions">
+            {!isDailyChallenge && (
+              <button onClick={onRestart} className="btn btn--primary end-replay-btn">
+                {t('common.replay')}
+              </button>
+            )}
+            <button onClick={onReturnHome} className="btn btn--secondary end-home-btn">
+              {t('common.home')}
             </button>
-          )}
-          <button onClick={onReturnHome} className="btn btn--secondary">{t('common.home')}</button>
-        </div>
+          </div>
+
+          <div className="end-social-actions">
+            <ShareButtons
+              variant="compact"
+              score={sessionCorrectSpecies.length}
+              total={sessionSpeciesData.length}
+              packName={packName}
+              topSpecies={topSpeciesName}
+              isDaily={isDailyChallenge}
+              mode={gameMode === 'hard' ? t('config.mode_hard', {}, 'Difficile') : t('config.mode_easy', {}, 'Facile')}
+              shareUrl={shareResultsUrl}
+              activePackId={activePackId}
+              gameMode={gameMode}
+              maxQuestions={maxQuestions}
+              mediaType={mediaType}
+            />
+          </div>
+        </footer>
       </div>
+
+      {selectedSpeciesId && (
+        <Suspense fallback={null}>
+          <SpeciesDetailModal
+            taxonId={selectedSpeciesId}
+            onClose={() => setSelectedSpeciesId(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

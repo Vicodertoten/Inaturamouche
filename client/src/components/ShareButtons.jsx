@@ -85,6 +85,7 @@ const ShareButtons = ({
   gameMode,
   maxQuestions,
   mediaType,
+  variant = 'default',
 }) => {
   const { t } = useLanguage();
   const [sharing, setSharing] = useState(false);
@@ -284,11 +285,13 @@ const ShareButtons = ({
     setSheetOpen(true);
   }, [canNativeShare, tryNativeShare]);
 
+  const isCompact = variant === 'compact';
+
   return (
-    <div className="share-buttons">
+    <div className={`share-buttons${isCompact ? ' share-buttons--compact' : ''}`}>
       <button
         type="button"
-        className={`btn btn--share btn--share-primary${sharing ? ' is-loading' : ''}`}
+        className={`btn btn--share ${isCompact ? 'btn--share-compact' : 'btn--share-primary'}${sharing ? ' is-loading' : ''}`}
         onClick={handlePrimaryAction}
         disabled={sharing}
         aria-busy={sharing}

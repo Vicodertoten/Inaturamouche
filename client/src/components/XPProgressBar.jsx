@@ -29,8 +29,8 @@ const XPProgressBar = ({
   // If a startXP is provided we will animate the bar from startXP -> currentXP
   const initialXP = startXP == null ? currentXP : startXP;
   const [displayedXP, setDisplayedXP] = useState(initialXP);
-  const [displayedLevel, setDisplayedLevel] = useState(getLevelFromXp(initialXP));
-  const { nextLevel, xpProgress, xpNeeded, progressPercent } = useLevelProgress(displayedXP);
+  const { level: displayedLevel, nextLevel, xpProgress, xpNeeded, progressPercent } =
+    useLevelProgress(displayedXP);
   const [showXPPopup, setShowXPPopup] = useState(false);
   const [displayedProgress, setDisplayedProgress] = useState(progressPercent);
   const [isAnimating, setIsAnimating] = useState(false);
@@ -57,10 +57,10 @@ const XPProgressBar = ({
   useEffect(() => {
     if (animate && Math.abs(displayedProgress - progressPercent) > 0.1) {
       setIsAnimating(true);
-      const timer = setTimeout(() => setDisplayedProgress(progressPercent), 100);
-      const animTimer = setTimeout(() => setIsAnimating(false), 1000);
+      const timer = setTimeout(() => setDisplayedProgress(progressPercent), 60);
+      const animTimer = setTimeout(() => setIsAnimating(false), 900);
       return () => { clearTimeout(timer); clearTimeout(animTimer); };
-    } else if (!animate) {
+    } else if (!animate || Math.abs(displayedProgress - progressPercent) <= 0.1) {
       setDisplayedProgress(progressPercent);
     }
   }, [progressPercent, animate, displayedProgress]);
@@ -69,11 +69,13 @@ const XPProgressBar = ({
   useEffect(() => {
     if (startXP == null || !animate) {
       setDisplayedXP(currentXP);
-      setDisplayedLevel(getLevelFromXp(currentXP));
       return;
     }
 
-    if (currentXP === startXP) return;
+    if (currentXP <= startXP) {
+      setDisplayedXP(currentXP);
+      return;
+    }
 
     // Cancel any existing animation
     if (animationRef.current) {
@@ -149,7 +151,6 @@ const XPProgressBar = ({
           
           // Trigger level-up effects
           currentAnimLevel++;
-          setDisplayedLevel(currentAnimLevel);
           setIsLevelingUp(true);
           setShakingBar(true);
           

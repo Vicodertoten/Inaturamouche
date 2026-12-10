@@ -678,6 +678,10 @@ const nl = {
     species_added: 'soort(en) toegevoegd aan de gids',
     species_added_to_collection: 'soort(en) toegevoegd aan je collectie',
     achievements_unlocked: 'Prestaties vrijgespeeld',
+    filter_all: 'Alle',
+    filter_missed: 'Te herzien',
+    filter_found: 'Herkend',
+    inspect_species: 'Bekijk fiche',
   },
   share: {
     share_result: 'Mijn recap delen',

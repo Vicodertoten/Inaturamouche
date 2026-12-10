@@ -1,6 +1,7 @@
 /* Mise en page de la page Profil */
 .profile-screen {
   justify-content: flex-start;
+  padding-top: var(--space-1);
 }
 
 .profile-page-card {
@@ -46,9 +47,8 @@
 }
 
 .sticky-hero {
-  position: sticky;
-  top: var(--space-3);
-  z-index: 10;
+  position: relative;
+  z-index: 1;
 }
 
 /* Edit button - positioned top left */

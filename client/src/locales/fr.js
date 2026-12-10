@@ -678,6 +678,10 @@ const fr = {
     species_added: 'espèce(s) ajoutée(s) au guide',
     species_added_to_collection: 'espèce(s) ajoutée(s) à la collection',
     achievements_unlocked: 'Succès débloqués',
+    filter_all: 'Toutes',
+    filter_missed: 'À revoir',
+    filter_found: 'Reconnues',
+    inspect_species: 'Voir la fiche',
   },
   share: {
     share_result: 'Partager mon récap',

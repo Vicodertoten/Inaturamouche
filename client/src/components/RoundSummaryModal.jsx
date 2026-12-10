@@ -513,12 +513,14 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
         )}
       </div>
     ) : null;
-  const correctImageUrl =
-    getObservationImageUrl(question?.bonne_reponse) ||
-    correctDisplayTaxon.image_url ||
-    question?.image_urls?.[0] ||
-    question?.image_url ||
-    null;
+  const roundQuestionImageUrl = question?.image_urls?.[0] || question?.image_url || null;
+  const taxonFallbackImageUrl =
+    getObservationImageUrl(question?.bonne_reponse) || correctDisplayTaxon.image_url || null;
+  const correctImageUrl = roundQuestionImageUrl || taxonFallbackImageUrl;
+  const correctFallbackImageUrl =
+    taxonFallbackImageUrl && taxonFallbackImageUrl !== correctImageUrl
+      ? taxonFallbackImageUrl
+      : null;
   const sheetSnapPoints = isWin ? [0.56, 0.68, 0.82] : [0.45, 0.85, 1];
 
   return (
@@ -547,6 +549,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
               cardClassName={`answer-card correct-answer-card ${isWin ? 'full-width' : ''}`}
               title={t('summary.correct_answer')}
               imageUrl={correctImageUrl}
+              fallbackImageUrl={correctFallbackImageUrl}
               primaryName={correctDisplayTaxon.primaryName}
               secondaryName={correctDisplayTaxon.secondaryName}
               inaturalistUrl={correctDisplayTaxon.inaturalist_url}

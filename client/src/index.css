@@ -198,6 +198,7 @@
   --full-height: 100dvh;
   --nav-height-mobile: 70px;
   --topbar-height: 60px;
+  --topbar-offset: calc(var(--topbar-height) + var(--space-3));
 }
 
 /* --- PALETTE — CARNET DE TERRAIN (THÈME CLAIR) --- */

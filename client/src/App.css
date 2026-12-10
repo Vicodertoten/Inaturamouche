@@ -13,6 +13,7 @@ em {
   position: sticky;
   top: 0;
   z-index: var(--z-nav);
+  isolation: isolate;
   width: 100%;
   background: var(--topbar-bg);
   backdrop-filter: blur(14px);
@@ -293,7 +294,6 @@ select.nav-pill {
   position: relative;
   width: 100%;
   min-height: var(--full-height);
-  height: 100%;
   max-width: 1400px;
   margin: 0 auto;
   display: flex;
