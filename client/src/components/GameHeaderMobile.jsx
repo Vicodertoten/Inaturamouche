@@ -1,5 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { FlameIcon, HeartIcon } from './UiIcons';
 import './GameHeaderMobile.css';
 
 /**
@@ -37,7 +38,7 @@ const GameHeaderMobile = ({ mode, questionCount, maxQuestions, guesses, currentS
           className={`heart ${i < guesses ? 'filled' : 'empty'}`}
           aria-hidden="true"
         >
-          {i < guesses ? '❤️' : '○'}
+          <HeartIcon filled={i < guesses} size="0.95em" />
         </span>
       );
     }
@@ -65,7 +66,7 @@ const GameHeaderMobile = ({ mode, questionCount, maxQuestions, guesses, currentS
             role="status"
             aria-label={t('streak.current', { count: currentStreak }, `Streak: ${currentStreak}`)}
           >
-            <span className="streak-flame" role="img" aria-hidden="true">🔥</span>
+            <span className="streak-flame" aria-hidden="true"><FlameIcon /></span>
             <span className="streak-number">{currentStreak}</span>
           </div>
           

@@ -6,6 +6,7 @@ import {
   getBorderDetails,
 } from '../core/achievements';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { CameraIcon, FrameIcon, LockIcon, TagIcon, UserIcon } from './UiIcons';
 import './ProfileConfigurator.css';
 
 // Predefined avatar emojis
@@ -194,7 +195,7 @@ const ProfileConfigurator = ({
             role="tab"
             aria-selected={activeTab === 'avatar'}
           >
-            <span className="tab-icon">👤</span>
+            <span className="tab-icon" aria-hidden="true"><UserIcon /></span>
             <span className="tab-label">{t('profile.tab_avatar')}</span>
           </button>
           <button
@@ -203,7 +204,7 @@ const ProfileConfigurator = ({
             role="tab"
             aria-selected={activeTab === 'border'}
           >
-            <span className="tab-icon">🖼️</span>
+            <span className="tab-icon" aria-hidden="true"><FrameIcon /></span>
             <span className="tab-label">{t('profile.tab_border')}</span>
           </button>
           <button
@@ -212,7 +213,7 @@ const ProfileConfigurator = ({
             role="tab"
             aria-selected={activeTab === 'title'}
           >
-            <span className="tab-icon">🏷️</span>
+            <span className="tab-icon" aria-hidden="true"><TagIcon /></span>
             <span className="tab-label">{t('profile.tab_title')}</span>
           </button>
         </div>
@@ -257,7 +258,7 @@ const ProfileConfigurator = ({
                     onClick={() => fileInputRef.current?.click()}
                     aria-label={t('profile.avatar_upload')}
                   >
-                    <span className="avatar-option-icon">📷</span>
+                    <span className="avatar-option-icon" aria-hidden="true"><CameraIcon /></span>
                     <span className="avatar-option-label">{t('profile.avatar_upload')}</span>
                   </button>
                   <input
@@ -322,7 +323,7 @@ const ProfileConfigurator = ({
   <span className="border-option-name">
     {t(border.nameKey)}
   </span>
-  {!isUnlocked && <span className="lock-badge">🔒</span>}
+  {!isUnlocked && <span className="lock-badge" aria-hidden="true"><LockIcon /></span>}
 </button>
                     );
                   })}
@@ -350,7 +351,7 @@ const ProfileConfigurator = ({
                         aria-label={displayValue}
                       >
                         <span className="title-option-text">{displayValue}</span>
-                        {!isUnlocked && <span className="lock-badge">🔒</span>}
+                        {!isUnlocked && <span className="lock-badge" aria-hidden="true"><LockIcon /></span>}
                       </button>
                     );
                   })}

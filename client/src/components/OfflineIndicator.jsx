@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { AlertTriangleIcon, CheckCircleIcon } from './UiIcons';
 import '../styles/OfflineIndicator.css';
 
 export function OfflineIndicator() {
@@ -54,12 +55,12 @@ export function OfflineIndicator() {
       <div className="offline-banner-content">
         {isOnline ? (
           <>
-            <span className="offline-icon">✓</span>
+            <span className="offline-icon" aria-hidden="true"><CheckCircleIcon /></span>
             <span>{t('offline.back_online', {}, 'Connection restored')}</span>
           </>
         ) : (
           <>
-            <span className="offline-icon">⚠</span>
+            <span className="offline-icon" aria-hidden="true"><AlertTriangleIcon /></span>
             <span>{t('offline.no_connection', {}, 'No internet connection')}</span>
           </>
         )}

@@ -3,6 +3,15 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { decodeResultsSnapshot } from '../utils/resultsShare';
 import { buildChallengeUrl, encodeChallenge } from '../utils/challengeSeed';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import {
+  AwardIcon,
+  BookOpenIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  PackageIcon,
+  TargetIcon,
+  XCircleIcon,
+} from '../components/UiIcons';
 import './SharedResultsPage.css';
 
 const SharedResultsPage = () => {
@@ -54,7 +63,7 @@ const SharedResultsPage = () => {
     return (
       <div className="screen shared-results-screen">
         <div className="card">
-          <h1>❌ {t('results_share.invalid', {}, 'Résultats introuvables')}</h1>
+          <h1><XCircleIcon /> {t('results_share.invalid', {}, 'Résultats introuvables')}</h1>
           <p>{t('results_share.invalid_text', {}, 'Ce lien de résultats n\'est pas valide ou a expiré.')}</p>
           <button type="button" className="btn btn--primary" onClick={() => navigate('/')}>
             {t('common.home', {}, 'Accueil')}
@@ -110,11 +119,11 @@ const SharedResultsPage = () => {
           <p className="shared-results-intro">{heroText}</p>
 
           <div className="shared-results-meta">
-            {snapshot.pn && <span className="shared-results-chip">📦 {snapshot.pn}</span>}
-            <span className="shared-results-chip">🎯 {modeName}</span>
-            {snapshot.r === 1 && <span className="shared-results-chip">📚 {t('review.title', {}, 'Révision')}</span>}
-            <span className="shared-results-chip">🏅 {t('xp.level_label', {}, 'Niveau')} {snapshot.l}</span>
-            {dateStr && <span className="shared-results-chip">📅 {dateStr}</span>}
+            {snapshot.pn && <span className="shared-results-chip"><PackageIcon /> {snapshot.pn}</span>}
+            <span className="shared-results-chip"><TargetIcon /> {modeName}</span>
+            {snapshot.r === 1 && <span className="shared-results-chip"><BookOpenIcon /> {t('review.title', {}, 'Révision')}</span>}
+            <span className="shared-results-chip"><AwardIcon /> {t('xp.level_label', {}, 'Niveau')} {snapshot.l}</span>
+            {dateStr && <span className="shared-results-chip"><CalendarIcon /> {dateStr}</span>}
           </div>
         </div>
 
@@ -180,7 +189,9 @@ const SharedResultsPage = () => {
               <ul className="shared-results-species-list">
                 {sortedSpecies.slice(featuredSpecies.length).map(([taxonId, wasCorrect, commonName, sciName], idx) => (
                   <li key={`${taxonId}-extra-${idx}`} className={`shared-results-species ${wasCorrect ? 'correct' : 'wrong'}`}>
-                    <span className="species-status">{wasCorrect ? '✅' : '❌'}</span>
+                    <span className="species-status" aria-hidden="true">
+                      {wasCorrect ? <CheckCircleIcon /> : <XCircleIcon />}
+                    </span>
                     <span className="species-name">
                       {commonName || sciName || `#${taxonId}`}
                       {sciName && commonName && <em className="species-sci"> ({sciName})</em>}

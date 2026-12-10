@@ -15,6 +15,7 @@ import {
 } from './round-summary/roundSummaryUtils';
 import SpeciesAnswerCard from './round-summary/SpeciesComparisonCard';
 import ExplanationSection from './round-summary/ExplanationSection';
+import { getRarityInfoForTaxon, RARITY_TIERS } from '../utils/rarityUtils';
 
 const runtimeEnv = typeof import.meta !== 'undefined' ? import.meta.env || {} : {};
 const AI_EXPLAIN_ENABLED = runtimeEnv.PROD
@@ -475,6 +476,43 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
   }
 
   const title = isWin ? t('summary.win_title') : t('summary.lose_title');
+  const correctRarity = getRarityInfoForTaxon(question?.bonne_reponse);
+  const showCorrectRarityPill =
+    correctRarity &&
+    correctRarity.tier !== RARITY_TIERS.UNKNOWN &&
+    correctRarity.tier !== RARITY_TIERS.COMMON;
+  const correctConservation = correctRarity?.conservation;
+  const showCorrectIucnPill =
+    correctConservation && ['CR', 'EN', 'VU', 'NT'].includes(correctConservation.code);
+  const correctStatusPills =
+    showCorrectRarityPill || showCorrectIucnPill ? (
+      <div className="species-status-pills">
+        {showCorrectRarityPill && (
+          <span
+            className={`rarity-pill rarity-pill--${correctRarity.tier}`}
+            title={
+              correctRarity.observationsCount
+                ? t(
+                    'rarity.observations_count',
+                    { count: correctRarity.observationsCount.toLocaleString() },
+                    `${correctRarity.observationsCount.toLocaleString()} obs. iNaturalist`
+                  )
+                : t(`rarity.${correctRarity.tier}`, {}, correctRarity.label)
+            }
+          >
+            {t(`rarity.${correctRarity.tier}`, {}, correctRarity.label)}
+          </span>
+        )}
+        {showCorrectIucnPill && (
+          <span
+            className={`iucn-pill iucn-pill--${correctConservation.code.toLowerCase()}`}
+            title={`${t('rarity.iucn.label', {}, 'Statut IUCN')} : ${t(correctConservation.i18nKey, {}, correctConservation.code)}`}
+          >
+            IUCN {correctConservation.code}
+          </span>
+        )}
+      </div>
+    ) : null;
   const correctImageUrl =
     getObservationImageUrl(question?.bonne_reponse) ||
     correctDisplayTaxon.image_url ||
@@ -515,6 +553,7 @@ const RoundSummaryModal = ({ status, question, onNext, userAnswer, explanationCo
               wikipediaUrl={correctDisplayTaxon.wikipedia_url}
               inatLabel={t('summary.links.inaturalist')}
               wikiLabel={t('summary.links.wikipedia')}
+              statusPills={correctStatusPills}
             />
 
             {!isWin && userAnswer && (

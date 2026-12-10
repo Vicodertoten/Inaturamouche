@@ -4,6 +4,17 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { decodePackSnapshot, snapshotToFilters } from '../utils/packShare';
 import { formatPeriodLabel } from '../utils/periodFilter';
 import { savePack, getSavedPacks } from '../utils/savedPacks';
+import {
+  BanIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  DownloadIcon,
+  GamepadIcon,
+  MapPinIcon,
+  MicroscopeIcon,
+  PackageIcon,
+  XCircleIcon,
+} from '../components/UiIcons';
 import './ImportPackPage.css';
 
 const ImportPackPage = () => {
@@ -22,7 +33,7 @@ const ImportPackPage = () => {
   if (!snapshot || !filters) {
     return (
       <div className="import-error-page">
-        <h1>❌ {t('pack_share.invalid', {}, 'Pack introuvable')}</h1>
+        <h1><XCircleIcon /> {t('pack_share.invalid', {}, 'Pack introuvable')}</h1>
         <p>{t('pack_share.invalid_text', {}, 'Ce lien de pack n\'est pas valide.')}</p>
         <button className="btn btn--primary" onClick={() => navigate('/')}>
           {t('common.home', {}, 'Accueil')}
@@ -49,7 +60,7 @@ const ImportPackPage = () => {
 
   return (
     <div className="import-pack-page">
-      <h1>📦 {t('pack_share.import_title', {}, 'Importer un pack')}</h1>
+      <h1><PackageIcon /> {t('pack_share.import_title', {}, 'Importer un pack')}</h1>
 
       <div className="import-pack-card">
         <h2>{packName}</h2>
@@ -57,7 +68,7 @@ const ImportPackPage = () => {
         <div className="import-filter-summary">
           {filters.taxa_enabled && filters.includedTaxa?.length > 0 && (
             <div className="import-filter-item">
-              <span className="import-filter-icon">🔬</span>
+              <span className="import-filter-icon" aria-hidden="true"><MicroscopeIcon /></span>
               <div>
                 <span className="import-filter-label">
                   {t('pack_share.taxa_include', {}, 'Taxons inclus :')}
@@ -73,7 +84,7 @@ const ImportPackPage = () => {
 
           {filters.taxa_enabled && filters.excludedTaxa?.length > 0 && (
             <div className="import-filter-item">
-              <span className="import-filter-icon">🚫</span>
+              <span className="import-filter-icon" aria-hidden="true"><BanIcon /></span>
               <div>
                 <span className="import-filter-label">
                   {t('pack_share.taxa_exclude', {}, 'Taxons exclus :')}
@@ -89,7 +100,7 @@ const ImportPackPage = () => {
 
           {filters.place_enabled && (
             <div className="import-filter-item">
-              <span className="import-filter-icon">📍</span>
+              <span className="import-filter-icon" aria-hidden="true"><MapPinIcon /></span>
               <span>
                 <span className="import-filter-label">
                   {t('pack_share.place', {}, 'Lieu :')}
@@ -101,7 +112,7 @@ const ImportPackPage = () => {
 
           {filters.period_enabled && periodLabel && (
             <div className="import-filter-item">
-              <span className="import-filter-icon">📅</span>
+              <span className="import-filter-icon" aria-hidden="true"><CalendarIcon /></span>
               <span>
                 <span className="import-filter-label">
                   {t('pack_share.period', {}, 'Période :')}
@@ -121,21 +132,21 @@ const ImportPackPage = () => {
 
       {imported && (
         <p className="import-success">
-          ✅ {t('pack_share.imported', {}, 'Pack importé avec succès !')}
+          <CheckCircleIcon /> {t('pack_share.imported', {}, 'Pack importé avec succès !')}
         </p>
       )}
 
       <div className="import-actions">
         {!imported ? (
           <button className="btn btn--primary" onClick={handleImport}>
-            📥 {t('pack_share.import_btn', {}, 'Importer ce pack')}
+            <DownloadIcon /> {t('pack_share.import_btn', {}, 'Importer ce pack')}
           </button>
         ) : (
           <button
             className="btn btn--primary"
             onClick={() => navigate('/', { state: { importedPackName: packName } })}
           >
-            🎮 {t('pack_share.play_now', {}, 'Jouer maintenant')}
+            <GamepadIcon /> {t('pack_share.play_now', {}, 'Jouer maintenant')}
           </button>
         )}
         <button className="btn btn--secondary" onClick={() => navigate('/')}>

@@ -40,7 +40,7 @@ export const buildSpeciesPayload = (taxon, thumbnailHint) => {
     ancestor_ids: normalizeAncestorIds(taxon),
     default_photo: taxon.default_photo || null,
     observations_count: observationsCount,
-    rarity_tier: getRarityTier(observationsCount),
+    rarity_tier: getRarityTier(observationsCount, taxon.conservation_status || null),
     conservation_status: taxon.conservation_status || null,
     ...resolveImageUrls(taxon, thumbnailHint),
   };

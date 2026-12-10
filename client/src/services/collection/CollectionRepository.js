@@ -111,7 +111,7 @@ export async function seedTaxa(taxonList, opts = {}) {
             thumbnail: imageUrls.thumbnail,
             wikipedia_url: taxon.wikipedia_url || '',
             observations_count: observationsCount,
-            rarity_tier: getRarityTier(observationsCount),
+            rarity_tier: getRarityTier(observationsCount, taxon.conservation_status || null),
             conservation_status: taxon.conservation_status || null,
             description: taxon.description || '',
             descriptionUpdatedAt: taxon.description ? Date.now() : null,
@@ -200,6 +200,8 @@ export async function upsertTaxon(taxonData, opts = {}) {
           ? existingRank
           : COLLECTION_TAXON_RANK);
 
+      const conservationStatus =
+        taxonData.conservation_status || existing?.conservation_status || null;
       const merged = {
         id: taxonId,
         name: taxonData.name || existing?.name,
@@ -214,9 +216,8 @@ export async function upsertTaxon(taxonData, opts = {}) {
         thumbnail: imageUrls.thumbnail || imageUrl,
         wikipedia_url: taxonData.wikipedia_url || existing?.wikipedia_url || '',
         observations_count: observationsCount,
-        rarity_tier: getRarityTier(observationsCount),
-        conservation_status:
-          taxonData.conservation_status || existing?.conservation_status || null,
+        rarity_tier: getRarityTier(observationsCount, conservationStatus),
+        conservation_status: conservationStatus,
         description,
         descriptionUpdatedAt,
         updatedAt: Date.now(),
@@ -483,7 +484,7 @@ export async function getSpeciesPage(params = {}) {
       return { species, total };
     });
   } catch (error) {
-    console.error('❌ Failed to get species page:', error);
+    console.error('Failed to get species page:', error);
     throw error;
   }
 }
@@ -526,7 +527,7 @@ export async function rebuildRarityTiers() {
 
   for (const taxon of taxa) {
     const observationsCount = normalizeObservationsCount(taxon?.observations_count);
-    const nextTier = getRarityTier(observationsCount);
+    const nextTier = getRarityTier(observationsCount, taxon?.conservation_status || null);
     const nextObservations = observationsCount ?? null;
     if (taxon?.id == null) continue;
     if (

@@ -31,6 +31,8 @@ const CollectionCard = React.memo(({ taxon, collection, style }) => {
   ].filter(Boolean).join(' ');
 
   const rarityInfo = getRarityInfoForTaxon(taxon);
+  const conservationInfo = rarityInfo?.conservation;
+  const showIucnCorner = Boolean(conservationInfo?.threatened);
 
   const imageUrls = useMemo(() => getTaxonResponsiveImageUrls(taxon), [taxon]);
   const initialSrc = imageUrls.medium || imageUrls.small || imageUrls.square || '';
@@ -83,6 +85,14 @@ const CollectionCard = React.memo(({ taxon, collection, style }) => {
             title={`${t('rarity.' + rarityInfo.tier, {}, rarityInfo.label)}${rarityInfo.observationsCount ? ` • ${rarityInfo.observationsCount.toLocaleString()} obs.` : ''}`}
           >
             {t('rarity.' + rarityInfo.tier, {}, rarityInfo.label)}
+          </span>
+        )}
+        {showIucnCorner && (
+          <span
+            className={`iucn-corner-badge iucn-corner-${conservationInfo.code.toLowerCase()}`}
+            title={`${t('rarity.iucn.label', {}, 'Statut IUCN')} : ${t(conservationInfo.i18nKey, {}, conservationInfo.code)}`}
+          >
+            {conservationInfo.code}
           </span>
         )}
       </div>

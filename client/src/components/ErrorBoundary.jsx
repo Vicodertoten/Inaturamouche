@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { BugIcon } from './UiIcons';
 import './ErrorBoundary.css';
 
 /**
@@ -38,7 +39,9 @@ class ErrorBoundary extends Component {
       return (
         <div className="error-boundary">
           <div className="error-boundary__card">
-            <span className="error-boundary__icon" role="img" aria-label={t('error.icon_label', {}, 'bug')}>🐛</span>
+            <span className="error-boundary__icon" aria-hidden="true">
+              <BugIcon size="1em" />
+            </span>
             <h2 className="error-boundary__title">{t('error.title', {}, 'Oups !')}</h2>
             <p className="error-boundary__message">
               {t('error.message', {}, 'Quelque chose s\'est mal passé.')}

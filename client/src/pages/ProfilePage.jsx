@@ -13,6 +13,7 @@ import AccountSyncCard from '../components/AccountSyncCard';
 import Modal from '../components/Modal';
 import { buildCollectionSnapshot, encodeCollectionSnapshot, buildCollectionUrl } from '../utils/collectionShare';
 import { copyToClipboard } from '../utils/shareCard';
+import { BarChartIcon, LinkIcon } from '../components/UiIcons';
 import '../components/ProfileModal.css';
 
 const ProfilePage = () => {
@@ -149,7 +150,7 @@ const ProfilePage = () => {
                   onClick={() => setIsStatsModalOpen(true)}
                   type="button"
                 >
-                  📊 {t('profile.detailed_stats', {}, 'Statistiques détaillées')}
+                  <BarChartIcon /> {t('profile.detailed_stats', {}, 'Statistiques détaillées')}
                 </button>
                 <button
                   className="action-button share-collection-button"
@@ -164,7 +165,7 @@ const ProfilePage = () => {
                   }}
                   type="button"
                 >
-                  🔗 {t('profile.share_collection', {}, 'Partager ma collection')}
+                  <LinkIcon /> {t('profile.share_collection', {}, 'Partager ma collection')}
                 </button>
               </div>
 

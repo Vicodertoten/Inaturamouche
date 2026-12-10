@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { getTaxonDetails } from '../services/api';
 import { toSafeHttpUrl } from '../utils/mediaUtils';
 import { buildResponsiveSrcSet, getTaxonResponsiveImageUrls, isR2MediaUrl } from '../utils/imageUtils';
+import { getRarityInfoForTaxon, RARITY_TIERS } from '../utils/rarityUtils';
 import { debugError, debugWarn } from '../utils/logger';
 
 const MasteryBadge = ({ level }) => {
@@ -234,6 +235,10 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
   const headerImageUrls = getTaxonResponsiveImageUrls(taxon);
   const headerImage = headerImageUrls.large || headerImageUrls.medium || headerImageUrls.small || '';
   const headerSrcSet = buildResponsiveSrcSet(headerImageUrls, true);
+  const rarityInfo = getRarityInfoForTaxon(taxon);
+  const showRarityPill = rarityInfo && rarityInfo.tier !== RARITY_TIERS.UNKNOWN;
+  const conservationInfo = rarityInfo?.conservation;
+  const showIucnPill = conservationInfo && ['CR', 'EN', 'VU', 'NT'].includes(conservationInfo.code);
 
   return (
     <div className="species-modal-overlay" onClick={onClose}>
@@ -272,6 +277,37 @@ export default function SpeciesDetailModal({ taxonId, onClose }) {
                 {taxon.preferred_common_name || taxon.name}
               </h2>
               <p className="scientific-name">{taxon.name}</p>
+              {(showRarityPill || showIucnPill) && (
+                <div className="species-status-pills species-status-pills--on-media">
+                  {showRarityPill && (
+                    <span
+                      className={`rarity-pill rarity-pill--${rarityInfo.tier}`}
+                      title={
+                        rarityInfo.observationsCount
+                          ? t(
+                              'rarity.observations_count',
+                              { count: rarityInfo.observationsCount.toLocaleString() },
+                              `${rarityInfo.observationsCount.toLocaleString()} obs. iNaturalist`
+                            )
+                          : t(`rarity.${rarityInfo.tier}`, {}, rarityInfo.label)
+                      }
+                    >
+                      {t(`rarity.${rarityInfo.tier}`, {}, rarityInfo.label)}
+                      {rarityInfo.observationsCount
+                        ? ` · ${rarityInfo.observationsCount.toLocaleString()}`
+                        : ''}
+                    </span>
+                  )}
+                  {showIucnPill && (
+                    <span
+                      className={`iucn-pill iucn-pill--${conservationInfo.code.toLowerCase()}`}
+                      title={`${t('rarity.iucn.label', {}, 'Statut IUCN')} : ${t(conservationInfo.i18nKey, {}, conservationInfo.code)}`}
+                    >
+                      {conservationInfo.code} · {t(conservationInfo.i18nKey, {}, conservationInfo.code)}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <MasteryBadge level={masteryLevel} />
           </div>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { BarChartIcon } from './UiIcons';
 import './Footer.css';
 
 const Footer = ({ onReportClick, compact = false }) => {
@@ -26,7 +27,9 @@ const Footer = ({ onReportClick, compact = false }) => {
       <div className="footer-inner">
         <div className="footer-main-row">
           <p className="footer-credit">
-            <span className="footer-credit-label">{t('footer.data_source', {}, '📊 Source des données')}</span>{' '}
+            <span className="footer-credit-label">
+              <BarChartIcon /> {t('footer.data_source', {}, 'Source des données')}
+            </span>{' '}
             <span className="footer-credit-text">
               {attributionPrefix}{' '}
               <a
@@ -34,7 +37,7 @@ const Footer = ({ onReportClick, compact = false }) => {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-inat-link"
-                title="Visitez iNaturalist.org"
+                title="iNaturalist.org"
               >
                 iNaturalist
               </a>
@@ -64,7 +67,7 @@ const Footer = ({ onReportClick, compact = false }) => {
         </nav>
 
         <p className="footer-copy">
-          © {year} Inaturamouche — {t('footer.open_source', {}, 'Projet open source')}
+          © {year} iNaturaQuizz — {t('footer.open_source', {}, 'Projet open source')}
         </p>
       </div>
     </footer>

@@ -13,7 +13,7 @@ import { notify } from '../../services/notifications';
 import { notifyApiError } from '../../services/api';
 import { trackMetric } from '../../services/metrics';
 import { getLevelFromXp } from '../../utils/scoring';
-import { getRarityInfo } from '../../utils/rarityUtils';
+import { getRarityInfoForTaxon } from '../../utils/rarityUtils';
 import { useLanguage } from '../../context/LanguageContext';
 import { useGameMetaStore } from '../../state/gameMetaStore';
 import { computeRoundEconomy } from '../../utils/economy';
@@ -324,7 +324,7 @@ export function useGameActions({
         .filter((id) => Number.isFinite(id));
 
       if (taxonIds.length === 0) {
-        notify(t('review.none_due', {}, "Aucune espèce à réviser aujourd'hui ! 🎉"), {
+        notify(t('review.none_due', {}, "Aucune espèce à réviser aujourd'hui !"), {
           type: 'success',
           duration: 3000,
         });
@@ -334,7 +334,7 @@ export function useGameActions({
       setReviewTaxonIds(taxonIds);
       startGame({ review: true, gameMode: normalizeGameMode(reviewGameMode, 'easy'), maxQuestions: taxonIds.length });
 
-      notify(t('review.start_count', { count: taxonIds.length }, `📚 ${taxonIds.length} espèce${taxonIds.length > 1 ? 's' : ''} à réviser`), {
+      notify(t('review.start_count', { count: taxonIds.length }, `${taxonIds.length} espèce${taxonIds.length > 1 ? 's' : ''} à réviser`), {
         type: 'info',
         duration: 3000,
       });
@@ -623,13 +623,13 @@ export function useGameActions({
         Object.assign(profileWithWeekendStats, rewardResult.profile);
 
         if (rewardResult.totalXP > 0) {
-          notify(`🎉 +${rewardResult.totalXP} XP bonus!`, { type: 'success', duration: 4000 });
+          notify(`+${rewardResult.totalXP} XP bonus !`, { type: 'success', duration: 4000 });
         }
         if (rewardResult.titlesUnlocked.length > 0) {
-          notify('🏷️ Nouveau titre débloqué!', { type: 'success', duration: 4000 });
+          notify('Nouveau titre débloqué !', { type: 'success', duration: 4000 });
         }
         if (rewardResult.bordersUnlocked.length > 0) {
-          notify('🖼️ Nouvelle bordure débloquée!', { type: 'success', duration: 4000 });
+          notify('Nouvelle bordure débloquée !', { type: 'success', duration: 4000 });
         }
 
         queueAchievements(allUnlocked);
@@ -797,12 +797,12 @@ export function useGameActions({
       const updatedScore = score + roundEconomyBase.scoreDelta;
       setScore(updatedScore);
 
-      const rarityInfo = getRarityInfo(resolvedAnswer?.observations_count);
+      const rarityInfo = getRarityInfoForTaxon(resolvedAnswer);
       const rarityBonusXp = isCorrectFinal ? Math.max(0, rarityInfo.bonusXp || 0) : 0;
       if (isCorrectFinal && rarityBonusXp > 0) {
         if (rarityInfo.tier === 'legendary' || rarityInfo.tier === 'epic') {
           triggerRarityCelebration(rarityInfo.tier);
-          notify(t('results.rarity_bonus', { label: t('rarity.' + rarityInfo.tier, {}, rarityInfo.label), xp: rarityBonusXp }, `✨ ${rarityInfo.label} +${rarityBonusXp} XP`), {
+          notify(t('results.rarity_bonus', { label: t('rarity.' + rarityInfo.tier, {}, rarityInfo.label), xp: rarityBonusXp }, `${rarityInfo.label} +${rarityBonusXp} XP`), {
             type: 'success',
             duration: 2500,
           });
@@ -824,7 +824,7 @@ export function useGameActions({
         xpBeforeProfileMultipliers += reviewBonus;
 
         if (questionCount === 1) {
-          notify('📚 Mode Révision : +25% XP', {
+          notify('Mode Révision : +25% XP', {
             type: 'info',
             duration: 3000,
           });

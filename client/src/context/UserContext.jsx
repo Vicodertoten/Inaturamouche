@@ -61,7 +61,7 @@ async function seedEncyclopedia() {
         .map(item => item.inaturalist_id)
         .filter(Boolean);
 
-      debugLog(`📚 Loading ${inaturalistIds.length} taxa from API fallback...`);
+      debugLog(`Loading ${inaturalistIds.length} taxa from API fallback...`);
 
       const BATCH_SIZE = 50;
       for (let i = 0; i < inaturalistIds.length; i += BATCH_SIZE) {
@@ -74,24 +74,24 @@ async function seedEncyclopedia() {
     }
 
     if (allTaxaList.length === 0) {
-      debugWarn('⚠️ No taxa returned for encyclopedia seed');
+      debugWarn('No taxa returned for encyclopedia seed');
       return false;
     }
 
-    debugLog(`📚 Seeding ${allTaxaList.length} taxa into database...`);
+    debugLog(`Seeding ${allTaxaList.length} taxa into database...`);
     await CollectionService.seedTaxa(allTaxaList, {
       onProgress: (count) => {
         if (count % 50 === 0) {
-          debugLog(`  ✓ Seeded ${count}/${allTaxaList.length}`);
+          debugLog(`  Seeded ${count}/${allTaxaList.length}`);
         }
       },
     });
 
     const finalCount = await taxaTable.count();
-    debugLog(`✅ Encyclopedia seeded: ${finalCount} taxa available`);
+    debugLog(`Encyclopedia seeded: ${finalCount} taxa available`);
     return true;
   } catch (error) {
-    debugError('❌ Failed to seed encyclopedia:', error);
+    debugError('Failed to seed encyclopedia:', error);
     return false;
   }
 }

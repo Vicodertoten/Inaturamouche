@@ -4,6 +4,7 @@ import { encodeChallenge, buildChallengeUrl } from '../utils/challengeSeed';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { BottomSheet } from '../shared/ui';
 import { notify } from '../services/notifications';
+import { PackageIcon, TargetIcon } from './UiIcons';
 import './ShareButtons.css';
 
 const MOBILE_SHARE_QUERY = '(max-width: 767px)';
@@ -335,8 +336,8 @@ const ShareButtons = ({
             </span>
           </div>
           <div className="share-sheet__chips">
-            {packName && <span className="share-sheet__chip">📦 {packName}</span>}
-            {mode && <span className="share-sheet__chip">🎯 {mode}</span>}
+            {packName && <span className="share-sheet__chip"><PackageIcon /> {packName}</span>}
+            {mode && <span className="share-sheet__chip"><TargetIcon /> {mode}</span>}
           </div>
           {topSpecies && (
             <p className="share-sheet__highlight">

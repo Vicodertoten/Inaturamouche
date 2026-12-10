@@ -4,9 +4,9 @@ import { decodeCollectionSnapshot } from '../utils/collectionShare';
 import { getTaxaByIds } from '../services/api';
 import { getSizedImageUrl, isR2MediaUrl } from '../utils/imageUtils';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { LeafMarkIcon, MasteryBadgeIcon } from '../components/UiIcons';
 import './SharedCollectionPage.css';
 
-const MASTERY_EMOJI = ['🌱', '🌿', '🌳', '⭐', '💎'];
 const HYDRATE_LIMIT = 40;
 
 const SharedCollectionPage = () => {
@@ -125,7 +125,7 @@ const SharedCollectionPage = () => {
         {speciesCount > 0 ? (
           <ul className="shared-species-list">
             {snapshot.s.map(([id, correct, encounters]) => {
-              const masteryIdx = Math.min(Math.floor(correct / 3), MASTERY_EMOJI.length - 1);
+              const masteryIdx = Math.min(Math.floor(correct / 3), 4);
               const taxon = taxaById[String(id)];
               const names = taxon ? getTaxonDisplayNames(taxon) : null;
               const rawPhoto =
@@ -149,7 +149,7 @@ const SharedCollectionPage = () => {
                     />
                   ) : (
                     <span className="shared-species-mastery" aria-hidden="true">
-                      {MASTERY_EMOJI[masteryIdx]}
+                      {masteryIdx > 0 ? <MasteryBadgeIcon level={masteryIdx} /> : <LeafMarkIcon />}
                     </span>
                   )}
                   <div className="shared-species-names">

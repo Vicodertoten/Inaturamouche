@@ -64,7 +64,9 @@ CREATE TABLE IF NOT EXISTS taxa (
   name_en TEXT,
   name_nl TEXT,
   wikipedia_url TEXT,
-  default_photo_json TEXT
+  default_photo_json TEXT,
+  observations_count INTEGER,
+  conservation_status_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS observations (

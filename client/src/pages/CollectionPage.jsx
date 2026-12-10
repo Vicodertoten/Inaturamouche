@@ -6,6 +6,7 @@ import { getTaxaByIds } from '../services/api';
 import { ICONIC_TAXA, ICONIC_TAXA_LIST } from '../utils/collectionUtils';
 import CollectionCard from '../components/CollectionCard';
 import SpeciesDetailModal from '../components/SpeciesDetailModal';
+import { MasteryBadgeIcon } from '../components/UiIcons';
 import { useUser } from '../context/UserContext';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { debugError, debugLog, debugWarn } from '../utils/logger';
@@ -219,16 +220,24 @@ function IconicTaxaGrid({ onSelectIconic }) {
               {stats.seenCount > 0 && stats.masteredCount > 0 && (
                 <div className="iconic-mastery-dots">
                   {(stats.masteryBreakdown?.[MASTERY_LEVELS.DIAMOND] || 0) > 0 && (
-                    <span className="mastery-dot mastery-dot-diamond" title={t('collection.mastery_diamond', {}, 'Diamant')}>💎 {stats.masteryBreakdown[MASTERY_LEVELS.DIAMOND]}</span>
+                    <span className="mastery-dot mastery-dot-diamond" title={t('collection.mastery_diamond', {}, 'Diamant')}>
+                      <MasteryBadgeIcon level={4} /> {stats.masteryBreakdown[MASTERY_LEVELS.DIAMOND]}
+                    </span>
                   )}
                   {(stats.masteryBreakdown?.[MASTERY_LEVELS.GOLD] || 0) > 0 && (
-                    <span className="mastery-dot mastery-dot-gold" title={t('collection.mastery_gold', {}, 'Or')}>🥇 {stats.masteryBreakdown[MASTERY_LEVELS.GOLD]}</span>
+                    <span className="mastery-dot mastery-dot-gold" title={t('collection.mastery_gold', {}, 'Or')}>
+                      <MasteryBadgeIcon level={3} /> {stats.masteryBreakdown[MASTERY_LEVELS.GOLD]}
+                    </span>
                   )}
                   {(stats.masteryBreakdown?.[MASTERY_LEVELS.SILVER] || 0) > 0 && (
-                    <span className="mastery-dot mastery-dot-silver" title={t('collection.mastery_silver', {}, 'Argent')}>🥈 {stats.masteryBreakdown[MASTERY_LEVELS.SILVER]}</span>
+                    <span className="mastery-dot mastery-dot-silver" title={t('collection.mastery_silver', {}, 'Argent')}>
+                      <MasteryBadgeIcon level={2} /> {stats.masteryBreakdown[MASTERY_LEVELS.SILVER]}
+                    </span>
                   )}
                   {(stats.masteryBreakdown?.[MASTERY_LEVELS.BRONZE] || 0) > 0 && (
-                    <span className="mastery-dot mastery-dot-bronze" title={t('collection.mastery_bronze', {}, 'Bronze')}>🥉 {stats.masteryBreakdown[MASTERY_LEVELS.BRONZE]}</span>
+                    <span className="mastery-dot mastery-dot-bronze" title={t('collection.mastery_bronze', {}, 'Bronze')}>
+                      <MasteryBadgeIcon level={1} /> {stats.masteryBreakdown[MASTERY_LEVELS.BRONZE]}
+                    </span>
                   )}
                 </div>
               )}

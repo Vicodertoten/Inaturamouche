@@ -673,12 +673,12 @@ const EndScreen = ({
         {showSyncPrompt && (
           <div className="end-sync-banner" role="region" aria-label={t('account.section_title', {}, 'Synchronisation cloud')}>
             <div className="end-sync-banner-copy">
-              <strong>{t('account.end_banner_title', {}, 'Sauvegardez votre progression')}</strong>
+              <strong>{t('account.end_banner_title', {}, 'Sauvegarde ta progression')}</strong>
               <p>
                 {t(
                   'account.end_banner_desc',
                   {},
-                  'Créez un compte gratuit et privé pour retrouver votre collection sur mobile et ordinateur.'
+                  'Crée un compte gratuit et privé pour retrouver ta collection sur mobile et ordinateur.'
                 )}
               </p>
             </div>

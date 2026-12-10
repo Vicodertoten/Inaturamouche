@@ -147,7 +147,7 @@ export default function Onboarding({ onComplete }) {
                 {t(
                   'onboarding.welcome_description',
                   {},
-                  'Apprenez à reconnaître la faune et la flore qui vous entourent grâce à des quiz interactifs basés sur de vraies observations naturalistes.',
+                  "Apprends à reconnaître la faune et la flore qui t'entourent grâce à des quiz interactifs basés sur de vraies observations naturalistes.",
                 )}
               </p>
             </>
@@ -157,19 +157,19 @@ export default function Onboarding({ onComplete }) {
           {step === 1 && (
             <>
               <h2 className="onboarding-title">
-                {t('onboarding.pack_title', {}, 'Choisissez votre pack')}
+                {t('onboarding.pack_title', {}, 'Choisis ton pack')}
               </h2>
               <p className="onboarding-description">
                 {t(
                   'onboarding.pack_description',
                   {},
-                  "Chaque pack contient des espèces d'une région ou d'un thème. Vous pourrez en changer à tout moment.",
+                  "Chaque pack contient des espèces d'une région ou d'un thème. Tu pourras en changer à tout moment.",
                 )}
               </p>
               <div
                 className="onboarding-packs"
                 role="radiogroup"
-                aria-label={t('onboarding.pack_title', {}, 'Choisissez votre pack')}
+                aria-label={t('onboarding.pack_title', {}, 'Choisis ton pack')}
               >
                 {packsLoading ? (
                   <div className="onboarding-packs-loading">

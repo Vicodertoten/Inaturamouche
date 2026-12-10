@@ -219,7 +219,7 @@ export function AuthProvider({ children }) {
                 tRef.current(
                   'account.sync_uploaded_local',
                   {},
-                  'Compte créé : votre progression locale a été sauvegardée dans le cloud.'
+                  'Compte créé : ta progression locale a été sauvegardée dans le cloud.'
                 ),
                 { type: 'success' }
               );
@@ -228,7 +228,7 @@ export function AuthProvider({ children }) {
                 tRef.current(
                   'account.sync_restored_replaced',
                   {},
-                  'Compte connecté : votre progression cloud a remplacé les données locales de cet appareil.'
+                  'Compte connecté : ta progression cloud a remplacé les données locales de cet appareil.'
                 ),
                 { type: 'info', duration: 5000 }
               );
@@ -486,7 +486,7 @@ export function AuthProvider({ children }) {
       });
     } catch (err) {
       debugError('[Auth] Export failed:', err);
-      notify(tRef.current('account.export_error', {}, "Impossible d'exporter vos données."), {
+      notify(tRef.current('account.export_error', {}, "Impossible d'exporter tes données."), {
         type: 'error',
       });
     }
@@ -586,7 +586,7 @@ export function AuthProvider({ children }) {
       setLastSyncedAt(null);
       await reloadFromLocalStore();
       notify(
-        tRef.current('account.delete_success', {}, 'Votre compte et toutes vos données ont été supprimés.'),
+        tRef.current('account.delete_success', {}, 'Ton compte et toutes tes données ont été supprimés.'),
         { type: 'success', duration: 5000 }
       );
     } finally {

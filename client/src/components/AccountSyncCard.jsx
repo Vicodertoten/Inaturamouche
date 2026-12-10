@@ -105,7 +105,7 @@ export default function AccountSyncCard() {
 
       {authStatus === 'loading' ? (
         <p className="account-sync-desc">
-          {t('account.checking_session', {}, 'Vérification de votre session…')}
+          {t('account.checking_session', {}, 'Vérification de ta session…')}
         </p>
       ) : !isAuthenticated ? (
         <div className="account-sync-anon">
@@ -113,7 +113,7 @@ export default function AccountSyncCard() {
             {t(
               'account.anon_description',
               {},
-              'Votre progression est enregistrée sur cet appareil. Connectez-vous gratuitement pour la synchroniser entre mobile et ordinateur.'
+              'Ta progression est enregistrée sur cet appareil. Connecte-toi gratuitement pour la synchroniser entre mobile et ordinateur.'
             )}
           </p>
           <button
@@ -172,7 +172,7 @@ export default function AccountSyncCard() {
             {t(
               'account.signout_hint',
               {},
-              'La déconnexion efface automatiquement votre progression locale de cet appareil pour protéger votre vie privée.'
+              'La déconnexion efface automatiquement ta progression locale de cet appareil pour protéger ta vie privée.'
             )}
           </p>
 
@@ -204,7 +204,7 @@ export default function AccountSyncCard() {
             {t(
               'account.delete_modal_desc',
               {},
-              'Cette action est irréversible : votre compte, votre profil, votre collection et vos packs seront définitivement supprimés du cloud et de cet appareil.'
+              'Cette action est irréversible : ton compte, ton profil, ta collection et tes packs seront définitivement supprimés du cloud et de cet appareil.'
             )}
           </p>
           <p className="account-delete-prompt">

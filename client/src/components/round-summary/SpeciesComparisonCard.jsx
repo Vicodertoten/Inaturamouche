@@ -54,6 +54,7 @@ export const SpeciesAnswerCard = ({
   wikipediaUrl,
   inatLabel,
   wikiLabel,
+  statusPills = null,
 }) => {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -104,6 +105,7 @@ export const SpeciesAnswerCard = ({
               <em>{secondaryName}</em>
             </p>
           )}
+          {statusPills}
           <div className="external-links-container modal-links">
             {inaturalistUrl && <INaturalistLink href={inaturalistUrl} label={inatLabel} />}
             {wikipediaUrl && <WikipediaLink href={wikipediaUrl} label={wikiLabel} />}

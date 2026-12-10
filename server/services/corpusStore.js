@@ -33,6 +33,7 @@ const PACK_SAMPLE_CACHE_TTL_MS = 10 * 60 * 1000; // Rotate sample window from fu
 let dbInstance = null;
 let dbPathLoaded = null;
 let dbMeta = null;
+let dbHasRarityColumns = false;
 let lastManifestEtag = null;
 let previewsCache = new Map();
 let syncInFlight = null;
@@ -53,6 +54,7 @@ function closeDbQuietly() {
     dbInstance = null;
     dbPathLoaded = null;
     dbMeta = null;
+    dbHasRarityColumns = false;
   }
   packSampleCache.clear();
 }
@@ -94,9 +96,19 @@ export function openCorpusStore(dbPath = resolveDbPath(), { logger } = {}) {
       }
     }
 
+    const taxaCols = new Set(
+      db
+        .prepare('PRAGMA table_info(taxa)')
+        .all()
+        .map((c) => c.name)
+    );
+    const hasRarityColumns =
+      taxaCols.has('observations_count') && taxaCols.has('conservation_status_json');
+
     dbInstance = db;
     dbPathLoaded = dbPath;
     dbMeta = meta;
+    dbHasRarityColumns = hasRarityColumns;
     if (nextPreviews.size > 0) {
       previewsCache = nextPreviews;
     }
@@ -107,6 +119,7 @@ export function openCorpusStore(dbPath = resolveDbPath(), { logger } = {}) {
         observationsCount: Number(meta.observationsCount || 0),
         taxaCount: Number(meta.taxaCount || 0),
         previewsCount: previewsCache.size,
+        hasRarityColumns,
       },
       'Corpus SQLite store opened'
     );
@@ -155,6 +168,12 @@ function buildDefaultPhotoFromObsPhoto(photo) {
   };
 }
 
+function getTaxaSelectColumns() {
+  const base =
+    'id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json';
+  return dbHasRarityColumns ? `${base}, observations_count, conservation_status_json` : base;
+}
+
 /**
  * Resolve a single taxon by ID directly from local corpus-v1.sqlite (<0.2ms, 0 iNat calls),
  * hydrating localized ancestors from taxonomy-v1.sqlite and deriving `default_photo` from R2 observations when absent.
@@ -166,7 +185,7 @@ export function getTaxonByIdLocal(taxonId, locale = 'fr') {
 
   const row = dbInstance
     .prepare(
-      `SELECT id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json
+      `SELECT ${getTaxaSelectColumns()}
        FROM taxa WHERE id = ?`
     )
     .get(numericId);
@@ -376,6 +395,24 @@ function hydrateTaxonRow(row, locale, ancestorDetailsMap = null) {
     }
   }
 
+  let conservationStatus = null;
+  if (row.conservation_status_json) {
+    try {
+      const parsed = JSON.parse(row.conservation_status_json);
+      if (parsed && typeof parsed === 'object') {
+        conservationStatus = parsed;
+      }
+    } catch {
+      conservationStatus = null;
+    }
+  }
+
+  const rawObsCount = row.observations_count;
+  const observationsCount =
+    rawObsCount !== null && rawObsCount !== undefined && Number.isFinite(Number(rawObsCount)) && Number(rawObsCount) > 0
+      ? Number(rawObsCount)
+      : null;
+
   return {
     id: row.id,
     name: row.name,
@@ -389,6 +426,8 @@ function hydrateTaxonRow(row, locale, ancestorDetailsMap = null) {
     wikipedia_url: row.wikipedia_url || null,
     url: `https://www.inaturalist.org/taxa/${row.id}`,
     default_photo: defaultPhoto,
+    observations_count: observationsCount,
+    conservation_status: conservationStatus,
   };
 }
 
@@ -426,7 +465,7 @@ function buildHydratedPoolFromRows(db, obsRows, { locale = 'fr', source = 'r2-co
   const placeholders = uniqueTaxonIds.map(() => '?').join(',');
   const taxonRows = db
     .prepare(
-      `SELECT id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json
+      `SELECT ${getTaxaSelectColumns()}
        FROM taxa WHERE id IN (${placeholders})`
     )
     .all(...uniqueTaxonIds);

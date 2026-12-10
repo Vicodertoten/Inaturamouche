@@ -62,7 +62,7 @@ export const checkDailyStreak = (profile, t = (k, v, fb) => fb || k) => {
       updatedProfile.dailyStreak.shields -= 1;
       updatedProfile.dailyStreak.shieldUsedToday = true;
 
-      notify(t('streak.shield_used', {}, '🛡️ Bouclier utilisé! Streak préservée.'), {
+      notify(t('streak.shield_used', {}, 'Bouclier utilisé ! Série préservée.'), {
         type: 'info',
         duration: 4000,
       });
@@ -73,7 +73,7 @@ export const checkDailyStreak = (profile, t = (k, v, fb) => fb || k) => {
       updatedProfile.dailyStreak.current = 0;
       updatedProfile.dailyStreak.shieldUsedToday = false;
 
-      notify(t('streak.streak_lost', {}, '💔 Streak perdue! Recommence à zéro.'), {
+      notify(t('streak.streak_lost', {}, 'Série interrompue ! Recommence à zéro.'), {
         type: 'warning',
         duration: 4000,
       });
@@ -133,7 +133,7 @@ export const updateDailyStreak = (profile) => {
     ) {
       updatedProfile.dailyStreak.shields += 1;
 
-      notify('🛡️ +1 Bouclier gagné! (Max 5)', {
+      notify('+1 Bouclier gagné ! (Max 5)', {
         type: 'success',
         duration: 4000,
       });
@@ -155,7 +155,7 @@ export const updateDailyStreak = (profile) => {
         updatedProfile.dailyStreak.streakMilestones[7] = true;
         updatedProfile.dailyStreak[milestoneKey] = nowTimestamp;
 
-        notify('🔥 Streak 7 jours! Continue comme ça !', {
+        notify('Série de 7 jours ! Continue comme ça !', {
           type: 'success',
           duration: 5000,
         });
@@ -172,7 +172,7 @@ export const updateDailyStreak = (profile) => {
         updatedProfile.dailyStreak.streakMilestones[14] = true;
         updatedProfile.dailyStreak[milestoneKey] = nowTimestamp;
 
-        notify('🔥🔥 Streak 14 jours! Tu es inarrêtable !', {
+        notify('Série de 14 jours ! Tu es inarrêtable !', {
           type: 'success',
           duration: 5000,
         });
@@ -189,7 +189,7 @@ export const updateDailyStreak = (profile) => {
         updatedProfile.dailyStreak.streakMilestones[30] = true;
         updatedProfile.dailyStreak[milestoneKey] = nowTimestamp;
 
-        notify('🔥🔥🔥 Streak 30 jours! Légendaire !', {
+        notify('Série de 30 jours ! Légendaire !', {
           type: 'success',
           duration: 6000,
         });

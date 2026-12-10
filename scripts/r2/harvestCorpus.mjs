@@ -188,12 +188,53 @@ function sanitizeRawObservation(obs) {
   };
 }
 
+function compactConservationStatus(taxon) {
+  if (!taxon || typeof taxon !== 'object') return null;
+  let cs = taxon.conservation_status || null;
+  if (!cs && Array.isArray(taxon.conservation_statuses)) {
+    cs =
+      taxon.conservation_statuses.find((entry) => entry && !entry.place && (entry.status || entry.status_name)) ||
+      taxon.conservation_statuses.find((entry) => entry && /iucn/i.test(String(entry.authority || ''))) ||
+      null;
+  }
+  if (!cs || typeof cs !== 'object') return null;
+  const status = cs.status ? String(cs.status).trim() : null;
+  const statusName = cs.status_name ? String(cs.status_name).trim() : null;
+  const authority = cs.authority ? String(cs.authority).trim() : null;
+  if (!status && !statusName) return null;
+  return JSON.stringify({
+    status: status || statusName,
+    status_name: statusName || status,
+    authority: authority || null,
+  });
+}
+
+function normalizeObsCount(raw) {
+  if (raw === null || raw === undefined) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
 function openOrCreateCorpusDb(dbPath) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA synchronous = NORMAL;');
   db.exec('PRAGMA page_size = 4096;');
   db.exec(CORPUS_SCHEMA_SQL);
+
+  // Idempotent schema migration for pre-existing corpus-v1.sqlite snapshots
+  const cols = new Set(
+    db
+      .prepare('PRAGMA table_info(taxa)')
+      .all()
+      .map((c) => c.name)
+  );
+  if (!cols.has('observations_count')) {
+    db.exec('ALTER TABLE taxa ADD COLUMN observations_count INTEGER;');
+  }
+  if (!cols.has('conservation_status_json')) {
+    db.exec('ALTER TABLE taxa ADD COLUMN conservation_status_json TEXT;');
+  }
   return db;
 }
 
@@ -356,8 +397,8 @@ async function enrichTaxaTrilingual(db, taxonIds, { fetcher, taxonomyDb, logger 
   // First try local DwC-A taxonomy DB if available (0 iNat API calls for names!)
   const stillMissing = [];
   const upsertTaxon = db.prepare(`
-    INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, name_en, name_nl, wikipedia_url, default_photo_json, observations_count, conservation_status_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       rank = excluded.rank,
@@ -368,7 +409,9 @@ async function enrichTaxaTrilingual(db, taxonIds, { fetcher, taxonomyDb, logger 
       name_en = COALESCE(excluded.name_en, taxa.name_en),
       name_nl = COALESCE(excluded.name_nl, taxa.name_nl),
       wikipedia_url = COALESCE(excluded.wikipedia_url, taxa.wikipedia_url),
-      default_photo_json = COALESCE(excluded.default_photo_json, taxa.default_photo_json)
+      default_photo_json = COALESCE(excluded.default_photo_json, taxa.default_photo_json),
+      observations_count = COALESCE(excluded.observations_count, taxa.observations_count),
+      conservation_status_json = COALESCE(excluded.conservation_status_json, taxa.conservation_status_json)
   `);
 
   if (taxonomyDb) {
@@ -386,6 +429,8 @@ async function enrichTaxaTrilingual(db, taxonIds, { fetcher, taxonomyDb, logger 
           row.fr || null,
           row.en || null,
           row.nl || null,
+          null,
+          null,
           null,
           null
         );
@@ -429,7 +474,15 @@ async function enrichTaxaTrilingual(db, taxonIds, { fetcher, taxonomyDb, logger 
           name_nl: null,
           wikipedia_url: t.wikipedia_url || null,
           default_photo: t.default_photo || null,
+          observations_count: normalizeObsCount(t.observations_count),
+          conservation_status_json: compactConservationStatus(t),
         };
+        if (entry.observations_count === null) {
+          entry.observations_count = normalizeObsCount(t.observations_count);
+        }
+        if (!entry.conservation_status_json) {
+          entry.conservation_status_json = compactConservationStatus(t);
+        }
         if (locale === 'fr' && t.preferred_common_name) entry.name_fr = t.preferred_common_name;
         if (locale === 'en' && (t.preferred_common_name || t.english_common_name)) {
           entry.name_en = t.preferred_common_name || t.english_common_name;
@@ -461,7 +514,9 @@ async function enrichTaxaTrilingual(db, taxonIds, { fetcher, taxonomyDb, logger 
       entry.name_en,
       entry.name_nl,
       entry.wikipedia_url,
-      entry.default_photo ? JSON.stringify(entry.default_photo) : null
+      entry.default_photo ? JSON.stringify(entry.default_photo) : null,
+      entry.observations_count,
+      entry.conservation_status_json
     );
   }
   db.exec('COMMIT;');
@@ -618,6 +673,8 @@ function parseCliArgs(argv) {
     dryRun: false,
     skipMedia: false,
     skipSimilar: false,
+    backfillRarity: false,
+    backfillLimit: 0,
     maxSimilarPerPack: 25,
     mediaConcurrency: 6,
     checkpointEvery: 6,
@@ -628,6 +685,10 @@ function parseCliArgs(argv) {
     else if (raw === '--dry-run') args.dryRun = true;
     else if (raw === '--skip-media') args.skipMedia = true;
     else if (raw === '--skip-similar') args.skipSimilar = true;
+    else if (raw === '--backfill-rarity') args.backfillRarity = true;
+    else if (raw.startsWith('--backfill-limit=')) {
+      args.backfillLimit = Math.max(0, Number.parseInt(raw.slice('--backfill-limit='.length), 10) || 0);
+    }
     else if (raw.startsWith('--max-similar-per-pack=')) {
       args.maxSimilarPerPack = Math.max(0, Number.parseInt(raw.slice('--max-similar-per-pack='.length), 10) || 0);
     } else if (raw.startsWith('--media-concurrency=')) {
@@ -711,13 +772,15 @@ async function main() {
   }
 
   const upsertTaxonBasic = db.prepare(`
-    INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, wikipedia_url, default_photo_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO taxa (id, name, rank, iconic_taxon_id, ancestor_ids, ancestors_json, name_fr, wikipedia_url, default_photo_json, observations_count, conservation_status_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       iconic_taxon_id = COALESCE(excluded.iconic_taxon_id, taxa.iconic_taxon_id),
       ancestor_ids = CASE WHEN length(excluded.ancestor_ids) > 2 THEN excluded.ancestor_ids ELSE taxa.ancestor_ids END,
       wikipedia_url = COALESCE(excluded.wikipedia_url, taxa.wikipedia_url),
-      default_photo_json = COALESCE(taxa.default_photo_json, excluded.default_photo_json)
+      default_photo_json = COALESCE(taxa.default_photo_json, excluded.default_photo_json),
+      observations_count = COALESCE(excluded.observations_count, taxa.observations_count),
+      conservation_status_json = COALESCE(excluded.conservation_status_json, taxa.conservation_status_json)
   `);
 
   const upsertObs = db.prepare(`
@@ -828,6 +891,66 @@ async function main() {
 
   let dbClosed = false;
   try {
+    if (args.backfillRarity) {
+      const limitClause = args.backfillLimit > 0 ? ` LIMIT ${args.backfillLimit}` : '';
+      const missingRows = db
+        .prepare(`SELECT id FROM taxa WHERE observations_count IS NULL ORDER BY id ASC${limitClause}`)
+        .all();
+      const missingIds = missingRows.map((r) => Number(r.id)).filter((n) => Number.isFinite(n) && n > 0);
+      console.info(`[backfill-rarity] Found ${missingIds.length} taxa needing observations_count / IUCN backfill`);
+
+      const updateRarity = db.prepare(`
+        UPDATE taxa
+        SET observations_count = COALESCE(?, observations_count),
+            conservation_status_json = COALESCE(?, conservation_status_json)
+        WHERE id = ?
+      `);
+
+      let updated = 0;
+      let iucnPopulated = 0;
+      const chunkSize = 30;
+      for (let i = 0; i < missingIds.length; i += chunkSize) {
+        const chunk = missingIds.slice(i, i + chunkSize);
+        const resp = await fetcher.getJson(`/taxa/${chunk.join(',')}`, { per_page: chunkSize });
+        const results = Array.isArray(resp?.results) ? resp.results : [];
+        const returnedIds = new Set();
+
+        db.exec('BEGIN TRANSACTION;');
+        for (const t of results) {
+          if (!t?.id) continue;
+          const tid = Number(t.id);
+          returnedIds.add(tid);
+          const obsCount = normalizeObsCount(t.observations_count) ?? 0;
+          const csJson = compactConservationStatus(t);
+          if (csJson) iucnPopulated += 1;
+          updateRarity.run(obsCount, csJson, tid);
+          updated += 1;
+        }
+        // Mark taxa not returned by iNat as 0 so repeated runs do not re-query them endlessly
+        for (const tid of chunk) {
+          if (!returnedIds.has(tid)) {
+            updateRarity.run(0, null, tid);
+          }
+        }
+        db.exec('COMMIT;');
+
+        const batchNum = Math.floor(i / chunkSize) + 1;
+        const totalBatches = Math.ceil(missingIds.length / chunkSize);
+        if (batchNum % 10 === 0 || batchNum === totalBatches) {
+          console.info(
+            `[backfill-rarity] batch ${batchNum}/${totalBatches} — updated=${updated}/${missingIds.length}, iucn=${iucnPopulated}, iNatReqs=${fetcher.requestCount}`
+          );
+        }
+      }
+
+      const summary = await publishSnapshot({ isCheckpoint: false });
+      if (r2 && !args.dryRun) dbClosed = true;
+      console.info(
+        `[backfill-rarity] Done: updated=${updated}, iucn=${iucnPopulated}, totalTaxa=${summary.totalTaxa}, iNatReqs=${fetcher.requestCount}`
+      );
+      return;
+    }
+
     let packsProcessed = 0;
     for (const pack of selectedPacks) {
       const existingIds = new Set(existingPackObsStmt.all(pack.id).map((r) => Number(r.obs_id)));
@@ -911,7 +1034,9 @@ async function main() {
           '[]',
           taxon.preferred_common_name || null,
           taxon.wikipedia_url || null,
-          defaultPhotoJson
+          defaultPhotoJson,
+          normalizeObsCount(taxon.observations_count),
+          compactConservationStatus(taxon)
         );
 
         upsertObs.run(

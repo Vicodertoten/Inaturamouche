@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { SparklesIcon } from './UiIcons';
 import './FloatingXPIndicator.css';
 
 /**
@@ -42,7 +43,7 @@ const FloatingXPIndicator = ({ xpGain = 0, position = 'center' }) => {
 
   return (
     <div className={`floating-xp-indicator floating-xp-${position}`}>
-      <span className="xp-icon">✨</span>
+      <span className="xp-icon" aria-hidden="true"><SparklesIcon /></span>
       <span className="xp-value">+{displayValue} XP</span>
     </div>
   );

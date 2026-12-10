@@ -8,6 +8,14 @@ import {
   getBorderDetails,
 } from '../core/achievements';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import {
+  AchievementBadgeIcon,
+  FrameIcon,
+  PaletteIcon,
+  SparklesIcon,
+  TagIcon,
+  TrendingUpIcon,
+} from './UiIcons';
 import './AchievementModal.css';
 
 /**
@@ -16,13 +24,13 @@ import './AchievementModal.css';
 const RewardIcon = ({ type }) => {
   switch (type) {
     case REWARD_TYPES.XP_FLAT:
-      return <span className="reward-icon reward-icon-xp">✨</span>;
+      return <span className="reward-icon reward-icon-xp" aria-hidden="true"><SparklesIcon /></span>;
     case REWARD_TYPES.PERM_MULTIPLIER:
-      return <span className="reward-icon reward-icon-multiplier">📈</span>;
+      return <span className="reward-icon reward-icon-multiplier" aria-hidden="true"><TrendingUpIcon /></span>;
     case REWARD_TYPES.TITLE:
-      return <span className="reward-icon reward-icon-title">🏷️</span>;
+      return <span className="reward-icon reward-icon-title" aria-hidden="true"><TagIcon /></span>;
     case REWARD_TYPES.BORDER:
-      return <span className="reward-icon reward-icon-border">🖼️</span>;
+      return <span className="reward-icon reward-icon-border" aria-hidden="true"><FrameIcon /></span>;
     default:
       return null;
   }
@@ -80,7 +88,7 @@ const RewardDisplay = ({ reward, t }) => {
         return (
           <div className="reward-content reward-border">
             <div className={`reward-border-preview ${border?.css || ''}`}>
-              <span className="reward-border-sample">🎨</span>
+              <span className="reward-border-sample" aria-hidden="true"><PaletteIcon /></span>
             </div>
             <span className="reward-label">{t('rewards.new_border')}</span>
           </div>
@@ -105,14 +113,15 @@ function AchievementModal({ achievementId, onClose }) {
   const { t } = useLanguage();
   const title = achievement?.titleKey ? t(achievement.titleKey) : achievementId;
   const description = achievement?.descriptionKey ? t(achievement.descriptionKey) : null;
-  const icon = achievement?.icon || '🏆';
   const reward = getRewardForAchievement(achievementId);
 
   return (
     <Modal onClose={onClose}>
       <div className="achievement-modal">
         <div className="achievement-header">
-          <span className="achievement-icon" aria-hidden="true">{icon}</span>
+          <span className="achievement-icon" aria-hidden="true">
+            <AchievementBadgeIcon id={achievementId} category={achievement?.category} size="1em" />
+          </span>
           <h2 className="modal-title">{t('achievements.modal_title')}</h2>
         </div>
         

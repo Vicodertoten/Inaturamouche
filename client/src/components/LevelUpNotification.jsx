@@ -1,5 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { TrophyIcon } from './UiIcons';
 import './LevelUpNotification.css';
 
 /**
@@ -9,6 +11,14 @@ import './LevelUpNotification.css';
  * @param {Function} onClose - Callback de fermeture
  */
 const LevelUpNotification = ({ oldLevel, newLevel, onClose }) => {
+  const { t } = useLanguage();
+  const titleText = t('level_up.title', {}, 'Niveau supérieur !');
+  const levelsText = t(
+    'level_up.levels',
+    { oldLevel, newLevel },
+    `Niveau ${oldLevel} → ${newLevel}`
+  );
+
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -23,15 +33,15 @@ const LevelUpNotification = ({ oldLevel, newLevel, onClose }) => {
       onKeyDown={handleKeyDown}
       role="button"
       tabIndex={0}
-      aria-label={`Close level up notification. Niveau ${oldLevel} vers ${newLevel}.`}
+      aria-label={`${titleText} ${levelsText}`}
     >
       <div className="level-up-content">
-        <div className="level-up-icon">🎉</div>
+        <div className="level-up-icon" aria-hidden="true">
+          <TrophyIcon size="1em" />
+        </div>
         <div className="level-up-text">
-          <div className="level-up-title">Level Up!</div>
-          <div className="level-up-levels">
-            Niveau {oldLevel} → {newLevel}
-          </div>
+          <div className="level-up-title">{titleText}</div>
+          <div className="level-up-levels">{levelsText}</div>
         </div>
       </div>
       <div className="level-up-sparkles">

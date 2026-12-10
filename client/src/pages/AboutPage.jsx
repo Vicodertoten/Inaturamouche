@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { ButterflyIcon, CheckCircleIcon } from '../components/UiIcons';
 import './AboutPage.css';
 
 const AboutPage = () => {
@@ -18,7 +19,7 @@ const AboutPage = () => {
           {t(
             'about.what_is_text',
             {},
-            'iNaturaQuizz est un jeu éducatif gratuit et sans publicité qui vous aide à apprendre l\'identification des espèces naturelles à travers un quiz interactif basé sur des observations réelles.'
+            'iNaturaQuizz est un jeu éducatif gratuit et sans publicité qui t\'aide à apprendre l\'identification des espèces naturelles à travers un quiz interactif basé sur des observations réelles.'
           )}
         </p>
         <p>
@@ -58,7 +59,7 @@ const AboutPage = () => {
             )}
           </li>
           <li>
-            <strong>{t('about.why_privacy', {}, 'Respecter votre confidentialité')}</strong>
+            <strong>{t('about.why_privacy', {}, 'Respecter ta confidentialité')}</strong>
             {' — '}
             {t(
               'about.why_privacy_text',
@@ -193,15 +194,15 @@ const AboutPage = () => {
 
       {/* SECTION 5: Confidentialité */}
       <section className="about-section">
-        <h2>{t('about.privacy', {}, 'Votre confidentialité')}</h2>
+        <h2>{t('about.privacy', {}, 'Ta confidentialité')}</h2>
         <ul className="about-list">
           <li>
-            <strong>✓ {t('about.priv_noauth', {}, 'Zéro authentification')}</strong>
+            <strong><CheckCircleIcon /> {t('about.priv_noauth', {}, 'Zéro compte obligatoire')}</strong>
             {' — '}
-            {t('about.priv_noauth_text', {}, 'Pas besoin de créer un compte')}
+            {t('about.priv_noauth_text', {}, 'Pas besoin de créer un compte pour jouer')}
           </li>
           <li>
-            <strong>✓ {t('about.priv_notrack', {}, 'Zéro tracking')}</strong>
+            <strong><CheckCircleIcon /> {t('about.priv_notrack', {}, 'Zéro tracking')}</strong>
             {' — '}
             {t(
               'about.priv_notrack_text',
@@ -210,40 +211,40 @@ const AboutPage = () => {
             )}
           </li>
           <li>
-            <strong>✓ {t('about.priv_nocookies', {}, 'Zéro cookies tiers')}</strong>
+            <strong><CheckCircleIcon /> {t('about.priv_nocookies', {}, 'Zéro cookies tiers')}</strong>
             {' — '}
             {t(
               'about.priv_nocookies_text',
               {},
-              'Juste des cookies pour vos préférences'
+              'Uniquement le stockage nécessaire à tes préférences'
             )}
           </li>
           <li>
-            <strong>✓ {t('about.priv_local', {}, 'Données locales')}</strong>
+            <strong><CheckCircleIcon /> {t('about.priv_local', {}, 'Données locales par défaut')}</strong>
             {' — '}
             {t(
               'about.priv_local_text',
               {},
-              'Stockées dans votre navigateur, pas au serveur'
+              'Stockées dans ton navigateur, synchronisation cloud optionnelle'
             )}
           </li>
           <li>
-            <strong>✓ {t('about.priv_gdpr', {}, 'Conforme RGPD')}</strong>
+            <strong><CheckCircleIcon /> {t('about.priv_gdpr', {}, 'Conforme RGPD')}</strong>
             {' — '}
-            {t('about.priv_gdpr_text', {}, 'Zéro collecte de données personnelles')}
+            {t('about.priv_gdpr_text', {}, 'Export et suppression en un clic')}
           </li>
           <li>
-            <strong>✓ {t('about.priv_opensource', {}, 'Open Source')}</strong>
+            <strong><CheckCircleIcon /> {t('about.priv_opensource', {}, 'Open Source')}</strong>
             {' — '}
             {t(
               'about.priv_opensource_text',
               {},
-              'Vous pouvez vérifier le code vous-même'
+              'Tu peux vérifier le code toi-même'
             )}
           </li>
         </ul>
         <p>
-          {t('about.privacy_full', {}, 'Consultez notre ')}{' '}
+          {t('about.privacy_full', {}, 'Consulte notre ')}{' '}
           <Link to="/legal#privacy" className="about-link">
             {t('about.privacy_full_link', {}, 'politique de confidentialité')}
           </Link>
@@ -259,7 +260,7 @@ const AboutPage = () => {
           {t(
             'about.support_intro',
             {},
-            'iNaturaQuizz est un projet gratuit fait par un passionné de nature. Si vous aimez l\'app, voici comment aider:'
+            'iNaturaQuizz est un projet gratuit fait par un passionné de nature. Si tu aimes l\'app, voici comment aider :'
           )}
         </p>
         <ul className="about-list">
@@ -269,7 +270,7 @@ const AboutPage = () => {
             {t(
               'about.support_share_text',
               {},
-              'Montrez à vos amis, famille, professeurs!'
+              'Montre-la à tes amis, ta famille, tes professeurs !'
             )}
           </li>
           <li>
@@ -356,10 +357,10 @@ const AboutPage = () => {
       {/* FOOTER */}
       <section className="about-footer">
         <p className="about-signature">
-          {t('about.signature', {}, 'Fait avec 🦋 par des passionnés de nature')}
+          <ButterflyIcon /> {t('about.signature', {}, 'Fait avec passion par des amoureux de nature')}
         </p>
         <p className="about-version">
-          iNaturaQuizz v1.0 — Feb 2026
+          iNaturaQuizz
         </p>
       </section>
     </div>

@@ -3,6 +3,7 @@ import GameHeaderMobile from './GameHeaderMobile';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { useUser } from '../context/UserContext';
 import { useLevelProgress } from '../hooks/useLevelProgress';
+import { FlameIcon } from './UiIcons';
 import './GameHeader.css';
 
 /**
@@ -90,7 +91,7 @@ const GameHeader = ({
             )}
 
             <div className="streak-chip" role="status" aria-label={t('streak.current', { count: currentStreak }, `Streak: ${currentStreak}`)}>
-              <span className="streak-flame" aria-hidden="true">🔥</span>
+              <span className="streak-flame" aria-hidden="true"><FlameIcon /></span>
               <span className="streak-number">{currentStreak}</span>
             </div>
 

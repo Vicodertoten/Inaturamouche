@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { getTitleDetails, getBorderDetails } from '../core/achievements';
 import { getLevelFromXp, getXpForLevel } from '../utils/scoring';
+import { CalendarIcon, EditPencilIcon, FlameIcon } from './UiIcons';
 
 const ProfileHero = ({ profile, onEdit }) => {
   const { t, formatNumber } = useLanguage();
@@ -42,7 +43,7 @@ const ProfileHero = ({ profile, onEdit }) => {
         aria-label={t('profile.edit_profile')}
         title={t('profile.edit_profile')}
       >
-        ✏️
+        <EditPencilIcon />
       </button>
 
       <div className="hero-content">
@@ -64,11 +65,11 @@ const ProfileHero = ({ profile, onEdit }) => {
         </div>
 
         <div className="hero-streaks">
-          <span className="hero-streak-chip" title={t('profile.daily_streak', {}, 'Streak quotidienne')}>
-            📅 {profile.stats.dailyStreak || 0}
+          <span className="hero-streak-chip" title={t('profile.daily_streak', {}, 'Série quotidienne')}>
+            <CalendarIcon /> {profile.stats.dailyStreak || 0}
           </span>
-          <span className="hero-streak-chip" title={t('profile.best_streak', {}, 'Meilleur streak')}>
-            🔥 {profile.stats.longestStreak || 0}
+          <span className="hero-streak-chip" title={t('profile.best_streak', {}, 'Meilleure série')}>
+            <FlameIcon /> {profile.stats.longestStreak || 0}
           </span>
         </div>
 

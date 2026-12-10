@@ -187,6 +187,13 @@
   --color-streak: #ff9500;
   --color-rare: var(--rarity-epic);
 
+  /* --- IUCN CONSERVATION STATUS COLORS --- */
+  --iucn-cr: #e0483a;
+  --iucn-en: #f08532;
+  --iucn-vu: #e2b42b;
+  --iucn-nt: #96bf44;
+  --iucn-lc: #53a668;
+
   /* Misc */
   --full-height: 100dvh;
   --nav-height-mobile: 70px;
@@ -258,6 +265,12 @@
   --mastery-0: #9da498;
   --mastery-2-start: #8f969c;
   --mastery-2-end: #b7bec4;
+
+  --iucn-cr: #c42c1e;
+  --iucn-en: #c85f10;
+  --iucn-vu: #9a7000;
+  --iucn-nt: #527815;
+  --iucn-lc: #2b7a42;
   --mastery-3-start: #c89412;
   --mastery-3-end: #e5b73b;
   --mastery-4-start: #2292b8;
@@ -349,6 +362,143 @@ em,
 
 button {
   font-family: var(--font-family-main);
+}
+
+.ui-icon {
+  display: inline-block;
+  vertical-align: -0.14em;
+  flex-shrink: 0;
+}
+
+/* Shared Rarity & IUCN conservation pills */
+.species-status-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.rarity-pill,
+.iucn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.rarity-pill--legendary {
+  background: color-mix(in srgb, var(--rarity-legendary) 18%, transparent);
+  color: var(--rarity-legendary);
+  border-color: color-mix(in srgb, var(--rarity-legendary) 45%, transparent);
+}
+
+.rarity-pill--epic {
+  background: color-mix(in srgb, var(--rarity-epic) 18%, transparent);
+  color: var(--rarity-epic);
+  border-color: color-mix(in srgb, var(--rarity-epic) 45%, transparent);
+}
+
+.rarity-pill--rare {
+  background: color-mix(in srgb, var(--rarity-rare) 18%, transparent);
+  color: var(--rarity-rare);
+  border-color: color-mix(in srgb, var(--rarity-rare) 45%, transparent);
+}
+
+.rarity-pill--uncommon {
+  background: color-mix(in srgb, var(--rarity-uncommon) 18%, transparent);
+  color: var(--rarity-uncommon);
+  border-color: color-mix(in srgb, var(--rarity-uncommon) 45%, transparent);
+}
+
+.rarity-pill--common {
+  background: var(--tint-subtle);
+  color: var(--text-color-muted);
+  border-color: var(--border-color);
+}
+
+.iucn-pill--cr {
+  background: color-mix(in srgb, var(--iucn-cr) 18%, transparent);
+  color: var(--iucn-cr);
+  border-color: color-mix(in srgb, var(--iucn-cr) 50%, transparent);
+}
+
+.iucn-pill--en {
+  background: color-mix(in srgb, var(--iucn-en) 18%, transparent);
+  color: var(--iucn-en);
+  border-color: color-mix(in srgb, var(--iucn-en) 50%, transparent);
+}
+
+.iucn-pill--vu {
+  background: color-mix(in srgb, var(--iucn-vu) 18%, transparent);
+  color: var(--iucn-vu);
+  border-color: color-mix(in srgb, var(--iucn-vu) 50%, transparent);
+}
+
+.iucn-pill--nt {
+  background: color-mix(in srgb, var(--iucn-nt) 18%, transparent);
+  color: var(--iucn-nt);
+  border-color: color-mix(in srgb, var(--iucn-nt) 50%, transparent);
+}
+
+.species-status-pills--on-media {
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+
+.species-status-pills--on-media .rarity-pill,
+.species-status-pills--on-media .iucn-pill {
+  background: rgba(15, 20, 14, 0.72);
+  backdrop-filter: blur(6px);
+  color: #f4f7ef;
+}
+
+.species-status-pills--on-media .rarity-pill--legendary {
+  border-color: var(--rarity-legendary);
+  color: #ffd399;
+}
+
+.species-status-pills--on-media .rarity-pill--epic {
+  border-color: var(--rarity-epic);
+  color: #d8c2ff;
+}
+
+.species-status-pills--on-media .rarity-pill--rare {
+  border-color: var(--rarity-rare);
+  color: #a8d4ff;
+}
+
+.species-status-pills--on-media .rarity-pill--uncommon {
+  border-color: var(--rarity-uncommon);
+  color: #b4e8b8;
+}
+
+.species-status-pills--on-media .iucn-pill--cr {
+  border-color: var(--iucn-cr);
+  color: #ffaaa2;
+}
+
+.species-status-pills--on-media .iucn-pill--en {
+  border-color: var(--iucn-en);
+  color: #ffc594;
+}
+
+.species-status-pills--on-media .iucn-pill--vu {
+  border-color: var(--iucn-vu);
+  color: #ffe285;
+}
+
+.species-status-pills--on-media .iucn-pill--nt {
+  border-color: var(--iucn-nt);
+  color: #d4f096;
 }
 
 :focus-visible {

@@ -8,12 +8,23 @@ import {
   getBorderDetails,
 } from '../core/achievements';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import {
+  AchievementBadgeIcon,
+  BookOpenIcon,
+  CalendarIcon,
+  FrameIcon,
+  MicroscopeIcon,
+  SparklesIcon,
+  TagIcon,
+  TrendingUpIcon,
+  ZapIcon,
+} from './UiIcons';
 
 const CATEGORY_META = [
-  { key: ACHIEVEMENT_CATEGORIES.TAXONOMY, icon: '🔬', labelKey: 'achievements.categories.taxonomy' },
-  { key: ACHIEVEMENT_CATEGORIES.COLLECTION, icon: '📚', labelKey: 'achievements.categories.collection' },
-  { key: ACHIEVEMENT_CATEGORIES.SKILL, icon: '⚡', labelKey: 'achievements.categories.skill' },
-  { key: ACHIEVEMENT_CATEGORIES.HABIT, icon: '📅', labelKey: 'achievements.categories.habit' },
+  { key: ACHIEVEMENT_CATEGORIES.TAXONOMY, icon: <MicroscopeIcon />, labelKey: 'achievements.categories.taxonomy' },
+  { key: ACHIEVEMENT_CATEGORIES.COLLECTION, icon: <BookOpenIcon />, labelKey: 'achievements.categories.collection' },
+  { key: ACHIEVEMENT_CATEGORIES.SKILL, icon: <ZapIcon />, labelKey: 'achievements.categories.skill' },
+  { key: ACHIEVEMENT_CATEGORIES.HABIT, icon: <CalendarIcon />, labelKey: 'achievements.categories.habit' },
 ];
 
 const RewardBadge = ({ reward, t }) => {
@@ -22,16 +33,16 @@ const RewardBadge = ({ reward, t }) => {
   const display = (() => {
     switch (reward.type) {
       case REWARD_TYPES.XP_FLAT:
-        return { icon: '✨', label: `+${reward.value} XP` };
+        return { icon: <SparklesIcon />, label: `+${reward.value} XP` };
       case REWARD_TYPES.PERM_MULTIPLIER:
-        return { icon: '📈', label: `+${Math.round(reward.value * 100)}%` };
+        return { icon: <TrendingUpIcon />, label: `+${Math.round(reward.value * 100)}%` };
       case REWARD_TYPES.TITLE: {
         const title = getTitleDetails(reward.value);
-        return { icon: '🏷️', label: t('rewards.title', { name: title?.value || t(title?.nameKey) || reward.value }) };
+        return { icon: <TagIcon />, label: t('rewards.title', { name: title?.value || t(title?.nameKey) || reward.value }) };
       }
       case REWARD_TYPES.BORDER: {
         const border = getBorderDetails(reward.value);
-        return { icon: '🖼️', label: t('rewards.border', { name: t(border?.nameKey) || reward.value }) };
+        return { icon: <FrameIcon />, label: t('rewards.border', { name: t(border?.nameKey) || reward.value }) };
       }
       default:
         return null;
@@ -42,7 +53,7 @@ const RewardBadge = ({ reward, t }) => {
 
   return (
     <span className={`reward-badge reward-badge-${reward.type.toLowerCase()}`}>
-      <span className="reward-badge-icon">{display.icon}</span>
+      <span className="reward-badge-icon" aria-hidden="true">{display.icon}</span>
       <span className="reward-badge-label">{display.label}</span>
     </span>
   );
@@ -53,7 +64,9 @@ const AchievementCard = ({ achievement, unlocked, reward, t }) => (
     className={`achievement-card ${unlocked ? 'unlocked' : 'locked'}`}
     aria-label={achievement.titleKey ? t(achievement.titleKey) : achievement.id}
   >
-    <div className="achievement-icon" aria-hidden="true">{achievement.icon}</div>
+    <div className="achievement-icon" aria-hidden="true">
+      <AchievementBadgeIcon id={achievement.id} category={achievement.category} size="1.15em" />
+    </div>
     <div className="achievement-details">
       <h4 className="achievement-title">
         {achievement.titleKey ? t(achievement.titleKey) : achievement.id}

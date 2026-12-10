@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getPackProgress } from '../utils/packProgress';
 import { useLanguage } from '../context/LanguageContext';
+import { TrophyIcon } from './UiIcons';
 import './PackProgressBar.css';
 
 /**
@@ -62,7 +63,11 @@ const PackProgressBar = ({ taxaIds, compact = false }) => {
         <div className="pack-progress-fill pack-progress-bronze" style={{ width: `${bronzePct}%` }} />
       </div>
       <div className="pack-progress-legend">
-        {mastered > 0 && <span className="pack-progress-stat">🏆 {mastered} {t('pack_progress.mastered', {}, 'maîtrisé')}</span>}
+        {mastered > 0 && (
+          <span className="pack-progress-stat">
+            <TrophyIcon /> {mastered} {t('pack_progress.mastered', {}, 'maîtrisé')}
+          </span>
+        )}
       </div>
     </div>
   );

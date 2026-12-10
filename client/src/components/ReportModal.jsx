@@ -6,6 +6,7 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { submitBugReport } from '../services/api.js';
 import { notify } from '../services/notifications.js';
 import { debugError } from '../utils/logger.js';
+import { FlagIcon } from './UiIcons';
 
 function ReportModal({ onClose }) {
   const { t } = useLanguage();
@@ -88,11 +89,11 @@ function ReportModal({ onClose }) {
         description,
         website,
       });
-      notify(t('report.success', {}, 'Merci pour votre signalement !'), { type: 'success' });
+      notify(t('report.success', {}, 'Merci pour ton signalement !'), { type: 'success' });
       onClose();
     } catch (error) {
       debugError('Erreur lors de l\'envoi du signalement:', error);
-      notify(t('report.error', {}, 'Erreur lors de l’envoi. Veuillez réessayer.'), { type: 'error' });
+      notify(t('report.error', {}, 'Erreur lors de l’envoi. Réessaie dans un instant.'), { type: 'error' });
     } finally {
       setIsSubmitting(false);
     }
@@ -111,10 +112,10 @@ function ReportModal({ onClose }) {
       >
         <button type="button" onClick={onClose} className="close-button" title={t('common.close')} aria-label={t('common.close')}>×</button>
         
-        <h2 id={titleId} className="modal-title">🚩 {t('report.title', {}, 'Signaler un problème')}</h2>
+        <h2 id={titleId} className="modal-title"><FlagIcon /> {t('report.title', {}, 'Signaler un problème')}</h2>
 
         <p>
-          {t('report.description', {}, 'Les données iNaturalist sont communautaires. Si vous remarquez une photo de mauvaise qualité ou une identification incorrecte, signalez-le ici pour que nous puissions améliorer l\'expérience.')}
+          {t('report.description', {}, 'Les données iNaturalist sont communautaires. Si tu remarques une photo de mauvaise qualité ou une identification incorrecte, signale-le ici pour améliorer le jeu.')}
         </p>
 
         <form onSubmit={handleSubmit}>
@@ -125,7 +126,7 @@ function ReportModal({ onClose }) {
               ref={descriptionRef}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={t('report.placeholder', {}, 'Décrivez le problème (ex: photo floue, mauvaise identification, etc.)')}
+              placeholder={t('report.placeholder', {}, 'Décris le problème (ex : photo floue, mauvaise identification, etc.)')}
               required
               rows={4}
             />

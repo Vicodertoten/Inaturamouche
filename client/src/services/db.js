@@ -129,7 +129,7 @@ db.version(7).stores({
   const taxaTable = trans.table('taxa');
   const taxa = await taxaTable.toArray();
   for (const taxon of taxa) {
-    const tier = getRarityTier(taxon?.observations_count);
+    const tier = getRarityTier(taxon?.observations_count, taxon?.conservation_status || null);
     if (tier && taxon.rarity_tier !== tier) {
       await taxaTable.update(taxon.id, { rarity_tier: tier });
     }

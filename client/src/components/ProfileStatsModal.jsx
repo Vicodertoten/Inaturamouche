@@ -1,6 +1,7 @@
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePacks } from '../context/PacksContext.jsx';
 import Modal from './Modal';
+import { BarChartIcon } from './UiIcons';
 
 const ProfileStatsModal = ({ profile, accuracyStats, onClose }) => {
   const { t } = useLanguage();
@@ -8,7 +9,9 @@ const ProfileStatsModal = ({ profile, accuracyStats, onClose }) => {
 
   return (
     <Modal onClose={onClose}>
-      <h3 className="modal-title">📊 {t('profile.detailed_stats', {}, 'Statistiques détaillées')}</h3>
+      <h3 className="modal-title">
+        <BarChartIcon /> {t('profile.detailed_stats', {}, 'Statistiques détaillées')}
+      </h3>
 
       <div className="detail-stats-section">
         <h4>{t('profile.accuracy_title', {}, 'Précision par mode')}</h4>
@@ -16,10 +19,6 @@ const ProfileStatsModal = ({ profile, accuracyStats, onClose }) => {
           <div className="stat-item card-elevated">
             <span className="stat-value">{accuracyStats.easyAccuracy}%</span>
             <span className="stat-label">{t('profile.modes.easy', {}, 'Facile')}</span>
-          </div>
-          <div className="stat-item card-elevated">
-            <span className="stat-value">{accuracyStats.riddleAccuracy}%</span>
-            <span className="stat-label">{t('profile.modes.riddle', {}, 'Devinette')}</span>
           </div>
           <div className="stat-item card-elevated">
             <span className="stat-value">{accuracyStats.hardAccuracy}%</span>
